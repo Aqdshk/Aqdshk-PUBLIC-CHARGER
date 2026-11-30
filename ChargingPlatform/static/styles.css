@@ -472,13 +472,31 @@ body {
 /* ============= CHARGER ITEMS ============= */
 .charger-item {
     background: var(--bg-card); border-radius: var(--radius-md);
-    padding: 10px; margin-bottom: 6px; border: 1px solid var(--border);
+    padding: 10px 10px 10px 13px; margin-bottom: 6px; border: 1px solid var(--border);
+    position: relative; overflow: hidden;
     transition: background-color var(--transition), border-color var(--transition), color var(--transition), opacity var(--transition);
 }
-.charger-item:hover { border-color: var(--accent); }
-.charger-item.charging { border-color: var(--accent); box-shadow: 0 0 8px rgba(0,230,118,.08); }
-.charger-item.faulted { border-color: var(--red); box-shadow: 0 0 8px rgba(239,83,80,.08); }
-.charger-item.offline { opacity:.65; }
+/* State is carried by a rule down the left edge, not by fading the card.
+   Quietening the chrome left an online charger with no positive signal at
+   all: its only difference from an offline one was not being dimmed, which
+   is a weak thing to scan 493 cards for. The rule differs in lightness as
+   well as hue, so it survives greyscale and colour blindness. */
+.charger-item::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    border-radius: var(--radius-md) 0 0 var(--radius-md);
+    background: transparent;
+}
+.charger-item:hover { border-color: var(--border-hover); }
+.charger-item.online::before   { background: var(--accent); }
+.charger-item.charging::before { background: var(--accent); }
+.charger-item.faulted::before  { background: var(--red); }
+.charger-item.offline::before  { background: var(--text-muted); }
+.charger-item.charging { border-color: var(--accent); }
+.charger-item.faulted  { border-color: var(--red); }
+/* Still dimmer than a live charger, but readable: .65 on text this quiet
+   made an offline charger's own details hard to read, and reading them is
+   the whole reason someone opens an offline card. */
+.charger-item.offline { opacity: .82; }
 .charger-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
 .charger-id { font-size:13px; font-weight:700; color:var(--text-primary); letter-spacing:0.2px; }
 .charger-badges { display:flex; gap:4px; }

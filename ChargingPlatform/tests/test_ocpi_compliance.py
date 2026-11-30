@@ -4425,6 +4425,27 @@ class DashboardLookTests(unittest.TestCase):
         self.assertNotIn("box-shadow: 0 0 8px", page)
         self.assertNotIn("rgba(0,230,118,.25)", self.css)
 
+    def test_every_charger_state_shows_itself(self):
+        """Online was the one state with no class, so a live charger's only
+        difference from a dead one was not being dimmed. On a page that is
+        scanned, not read, that is too weak a signal."""
+        page = self.pages["chargers.html"]
+        self.assertIn("'online'", page)
+        for state in ("online", "charging", "faulted", "offline"):
+            with self.subTest(state):
+                self.assertIn(".charger-item.%s::before" % state, self.css)
+
+    def test_state_differs_in_lightness_not_only_hue(self):
+        """Green against grey survives greyscale and colour blindness;
+        green against red does not."""
+        self.assertIn(".charger-item.online::before   { background: var(--accent); }", self.css)
+        self.assertIn(".charger-item.offline::before  { background: var(--text-muted); }", self.css)
+
+    def test_an_offline_card_is_still_readable(self):
+        """Someone opens an offline charger precisely to read why it is
+        offline. .65 opacity on text this quiet made that hard."""
+        self.assertNotIn(".charger-item.offline { opacity:.65; }", self.css)
+
     def test_hover_does_not_lift_a_card(self):
         self.assertNotIn("transform: translateY(-1px); box-shadow", self.css)
 

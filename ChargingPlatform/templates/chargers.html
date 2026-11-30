@@ -738,7 +738,12 @@
                     // charging state and the meter; take its answer.
                     const statusBadge = status === 'online' ? 'badge-online' : 'badge-offline';
                     const availBadge = `badge-${availability}`;
-                    const itemClass = status === 'offline' ? 'offline' : availability === 'charging' ? 'charging' : availability === 'faulted' ? 'faulted' : '';
+                    // 'online' was the one state with no class, so a live
+                    // charger had nothing to show for it.
+                    const itemClass = status === 'offline' ? 'offline'
+                        : availability === 'charging' ? 'charging'
+                        : availability === 'faulted' ? 'faulted'
+                        : 'online';
                     const lastHB = charger.last_heartbeat ? formatKLTime(charger.last_heartbeat) : 'Never';
                     const statusDisplay = hasActive && status === 'offline' ? 'CHARGING (OFFLINE)' : status.toUpperCase();
                     // ws_connected=false on a charger DB-marked "online" = state mismatch (zombie heartbeat / dropped socket)
