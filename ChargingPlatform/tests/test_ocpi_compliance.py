@@ -3081,6 +3081,19 @@ class IdlingStateTests(unittest.TestCase):
         self.assertIn("'idling'", self.page)
         self.assertIn("s.unplugged_at", self.page)
 
+    def test_the_detail_panel_uses_the_same_rule_as_the_table(self):
+        """The row said IDLING and the panel opened from it still said
+        completed, because the rule lived only in the table. One function
+        now, read by both."""
+        self.assertIn("function _idlingState(", self.page)
+        self.assertIn("_idlingState(d.status, t.stop, t.unplugged)", self.page)
+        self.assertIn("_idlingState(s.status, s.stop_time, s.unplugged_at)", self.page)
+
+    def test_the_panel_says_the_cable_is_still_in(self):
+        """An em dash in the Unplugged field reads as "no data". It is not
+        missing: the cable has not come out yet, which is the whole point."""
+        self.assertIn("still plugged in", self.page)
+
     def test_the_idling_badge_has_a_style_of_its_own(self):
         self.assertIn(".ss-pill.idling", self.page)
 

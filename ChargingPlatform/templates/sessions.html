@@ -207,6 +207,10 @@
             const m = d.money, t = d.times;
             const card = (k, v) => `<div class="tl-card"><div class="k">${k}</div><div class="v">${v}</div></div>`;
 
+            // The same rule the table uses, so a row and the panel opened
+            // from it can never disagree about whether a charge is finished.
+            const _st = _idlingState(d.status, t.stop, t.unplugged);
+
             // Spell out the arithmetic. During the Voltality tests every
             // question was "where did this number come from".
             const sums = [];
@@ -228,11 +232,13 @@
             document.getElementById('tlBody').innerHTML = `
                 <div class="tl-grid">
                     ${card('Charger', d.charge_point_id || '—')}
-                    ${card('Status', d.status || '—')}
+                    ${card('Status', _st.label || '—')}
                     ${card('Stop reason', d.stop_reason || '—')}
                     ${card('Started', _tlTime(t.start))}
                     ${card('Stopped', _tlTime(t.stop))}
-                    ${card('Unplugged', _tlTime(t.unplugged) )}
+                    ${card('Unplugged', t.unplugged
+                        ? _tlTime(t.unplugged)
+                        : (_st.label === 'idling' ? 'still plugged in' : '—'))}
                 </div>
                 <div class="tl-sum">${sums.join('<br>')}</div>
                 ${d.partner.authorization_reference
@@ -330,10 +336,14 @@
         // cable comes out: the idle fee runs in between and the CDR is held
         // until the unplug. The badge read COMPLETED from the first step, so
         // a bay still occupied and still charging the driver looked settled.
-        function _displayStatus(s) {
-            const stopped = !!s.stop_time;
-            const unplugged = !!s.unplugged_at;
-            if (stopped && !unplugged && s.status !== 'interrupted') {
+        // One rule, read by both the table and the detail panel. They showed
+        // different answers for the same session while this lived only in the
+        // table: the row said IDLING and the panel you opened from it still
+        // said completed.
+        function _idlingState(status, stoppedAt, unpluggedAt) {
+            const stopped = !!stoppedAt;
+            const unplugged = !!unpluggedAt;
+            if (stopped && !unplugged && status !== 'interrupted') {
                 return {
                     label: 'idling',
                     cls: 'idling',
@@ -341,10 +351,14 @@
                 };
             }
             return {
-                label: s.status,
-                cls: s.status,
+                label: status,
+                cls: status,
                 hint: unplugged ? 'Unplugged, session final.' : '',
             };
+        }
+
+        function _displayStatus(s) {
+            return _idlingState(s.status, s.stop_time, s.unplugged_at);
         }
 
         function _idleNote(s) {
