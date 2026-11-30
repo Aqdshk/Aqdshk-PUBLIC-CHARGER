@@ -473,7 +473,12 @@ body {
 .charger-item {
     background: var(--bg-card); border-radius: var(--radius-md);
     padding: 10px 10px 10px 13px; margin-bottom: 6px; border: 1px solid var(--border);
-    position: relative; overflow: hidden;
+    /* No overflow:hidden here. It was added to keep the state rule inside
+       the rounded corner, and it clipped the actions menu instead: the
+       menu is taller than the card, so half of it vanished. The rule
+       below carries its own border-radius, which does the same job
+       without hiding anything the card is allowed to overflow. */
+    position: relative;
     transition: background-color var(--transition), border-color var(--transition), color var(--transition), opacity var(--transition);
 }
 /* State is carried by a rule down the left edge, not by fading the card.

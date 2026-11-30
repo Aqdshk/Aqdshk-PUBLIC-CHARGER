@@ -4441,6 +4441,21 @@ class DashboardLookTests(unittest.TestCase):
         self.assertIn(".charger-item.online::before   { background: var(--accent); }", self.css)
         self.assertIn(".charger-item.offline::before  { background: var(--text-muted); }", self.css)
 
+    def test_a_charger_card_does_not_clip_its_own_menu(self):
+        """The actions menu is taller than the card it hangs off. An
+        overflow:hidden added to keep the state rule inside the rounded
+        corner cut the menu in half, taking Delete and Disable with it.
+        The rule carries its own border-radius and needs no clipping."""
+        # Comments stripped first: the one explaining why the clipping was
+        # removed names it, and a test that fails on its own explanation
+        # teaches the next person to delete the explanation.
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        block = re.search(r"\.charger-item \{(.*?)\}", css, re.S)
+        self.assertIsNotNone(block)
+        self.assertNotIn("overflow: hidden", block.group(1))
+        self.assertNotIn("overflow:hidden", block.group(1))
+        self.assertIn("border-radius: var(--radius-md) 0 0 var(--radius-md)", self.css)
+
     def test_an_offline_card_is_still_readable(self):
         """Someone opens an offline charger precisely to read why it is
         offline. .65 opacity on text this quiet made that hard."""
