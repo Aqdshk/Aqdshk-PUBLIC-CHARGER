@@ -889,6 +889,20 @@ def _filter_by_changed(q, date_from: Optional[str], date_to: Optional[str]):
     return q
 
 
+def _published_name(charger) -> str:
+    """What a partner's app shows as the station's name.
+
+    The charge point id unless an operator has given the charger a station
+    name. Touch 'n Go lists our site as "DC3001" because the id was the
+    only thing this field ever held; the operators beside us list a place
+    and a company.
+
+    The id remains the fallback rather than something generated, so a
+    charger nobody has named publishes exactly what it published before.
+    """
+    return (getattr(charger, "name", None) or "").strip() or charger.charge_point_id
+
+
 def _build_location_dict(charger) -> dict:
     """One OCPI Location for a charger.
 
@@ -905,7 +919,7 @@ def _build_location_dict(charger) -> dict:
         party_id=party_id,
         id=loc_id,
         publish=True,
-        name=charger.charge_point_id,
+        name=_published_name(charger),
         address=_addr,
         city=_city,
         postal_code=_postal,
@@ -991,7 +1005,7 @@ async def get_location(
         party_id=party_id,
         id=loc_id,
         publish=True,
-        name=charger.charge_point_id,
+        name=_published_name(charger),
         address=_addr,
         city=_city,
         postal_code=_postal,
@@ -1355,7 +1369,7 @@ def _build_cdr_dict(sess) -> Optional[dict]:
     _addr, _city, _postal, _coords = _location_fields(charger)
     cdr_location = {
         "id": loc_id,
-        "name": charger.charge_point_id,
+        "name": _published_name(charger),
         "address": _addr,
         "city": _city,
         "postal_code": _postal,

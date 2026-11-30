@@ -4430,3 +4430,108 @@ class DashboardLookTests(unittest.TestCase):
 
     def test_transitions_name_their_properties(self):
         self.assertNotIn("transition: all var(--transition)", self.css)
+
+
+class StationNameTests(unittest.TestCase):
+    """A driver finds a station in a partner's app by its name.
+
+    The OCPI Location's name was always the charge point id, so Touch 'n Go
+    listed our site as "DC3001" where the operator beside us listed "Proton
+    e.Mas Shah Alam - SG Car Sdn. Bhd.". The id is the right identifier and
+    the wrong name, and it has to stay the identifier: the printed QR
+    encodes it, 594 sessions reference it, and the partner's Location id is
+    built from it.
+    """
+
+    CP = "STATIONNAME1"
+
+    @classmethod
+    def setUpClass(cls):
+        Base.metadata.create_all(bind=engine)
+        api.app.dependency_overrides[api.require_admin_or_staff_admin] =             lambda: {"role": "admin", "email": "test@local"}
+        cls.client = TestClient(api.app)
+        cls.db = SessionLocal()
+        cls.charger = Charger(charge_point_id=cls.CP, tenant="czero-tng",
+                              status="offline", availability="available")
+        cls.db.add(cls.charger)
+        cls.db.commit()
+        api.invalidate_chargers_cache()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.db.query(Charger).filter(
+            Charger.id == cls.charger.id).delete(synchronize_session=False)
+        cls.db.commit()
+        cls.db.close()
+        api.app.dependency_overrides.pop(api.require_admin_or_staff_admin, None)
+        api.invalidate_chargers_cache()
+
+    def setUp(self):
+        self.charger.name = None
+        self.db.commit()
+        api.invalidate_chargers_cache()
+
+    def _patch(self, **body):
+        return self.client.patch("/api/admin/chargers/%s/info" % self.CP, json=body)
+
+    # --- what a partner publishes --------------------------------------
+    def test_an_unnamed_charger_publishes_its_id(self):
+        """Every Location did this before the field existed, and must keep
+        doing it: a charger nobody has named must not change."""
+        from ocpi.router import _published_name
+        self.assertEqual(_published_name(self.charger), self.CP)
+
+    def test_a_named_charger_publishes_the_name(self):
+        self.charger.name = "PlagSini Shah Alam - C Zero Sdn Bhd"
+        self.db.commit()
+        from ocpi.router import _published_name
+        self.assertEqual(_published_name(self.charger),
+                         "PlagSini Shah Alam - C Zero Sdn Bhd")
+
+    def test_whitespace_is_not_a_name(self):
+        self.charger.name = "   "
+        self.db.commit()
+        from ocpi.router import _published_name
+        self.assertEqual(_published_name(self.charger), self.CP)
+
+    def test_the_id_is_never_what_changes(self):
+        """The QR encodes the id, the sessions reference it and the
+        partner's Location id is built from it. Naming a station must not
+        touch any of that."""
+        self._patch(name="Something Else Entirely")
+        self.db.refresh(self.charger)
+        self.assertEqual(self.charger.charge_point_id, self.CP)
+
+    # --- the dashboard round trip --------------------------------------
+    def test_a_name_can_be_set_and_cleared(self):
+        r = self._patch(name="PlagSini Shah Alam")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.db.refresh(self.charger)
+        self.assertEqual(self.charger.name, "PlagSini Shah Alam")
+
+        r = self._patch(name="   ")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.db.refresh(self.charger)
+        self.assertIsNone(self.charger.name)
+
+    def test_the_name_survives_the_response_model(self):
+        """The dialog fills its box from /api/chargers and sends the field
+        back unconditionally. Undeclared, it would read blank and saving
+        would wipe the name, which is exactly how the city and postcode
+        were being destroyed."""
+        self.assertIn("name", api.ChargerStatus.model_fields)
+        self.charger.name = "PlagSini Shah Alam"
+        self.db.commit()
+        api.invalidate_chargers_cache()
+        row = next(c for c in self.client.get("/api/chargers").json()
+                   if c["charge_point_id"] == self.CP)
+        self.assertEqual(row["name"], "PlagSini Shah Alam")
+
+    def test_the_page_offers_the_field(self):
+        page = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "templates", "chargers.html")
+        with io.open(page, encoding="utf-8") as fh:
+            html = fh.read()
+        self.assertIn('id="ecName"', html)
+        self.assertIn("document.getElementById('ecName').value = c.name", html)
+        self.assertIn("body.name = document.getElementById('ecName')", html)
