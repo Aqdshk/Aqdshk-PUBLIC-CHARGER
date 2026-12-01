@@ -1950,12 +1950,39 @@ async def session_timeline(
         raise HTTPException(status_code=404, detail="Session not found")
     charger = db.query(Charger).filter(Charger.id == sess.charger_id).first()
 
-    energy = float(sess.energy_consumed or 0)
-    rate = float(charger.tariff_per_kwh) if charger and charger.tariff_per_kwh is not None else 0.0
+    # Every figure here is the session's own, frozen when it started, never
+    # the charger's price today.
+    #
+    # This panel used to read the charger, and on 30 November that made it
+    # disagree with reality in the most alarming way available: session 639
+    # was started at RM1.00/kWh, billed to Touch 'n Go at RM1.00, and issued
+    # a CDR at RM1.00, and then the tariff was put back to RM1.40 seven
+    # minutes after the car unplugged. The partner receipt and the invoice
+    # were right the whole time. Only this panel said RM1.40, which is the
+    # one place an operator looks to check the money.
+    energy, rate, energy_cost, idle_cost = _session_money(sess, charger)
     idle_min = int(sess.idle_minutes or 0)
-    idle_rate = float(charger.idle_fee_per_min) if charger and charger.idle_fee_per_min is not None else 0.0
-    energy_cost = round(energy * rate, 2)
-    idle_cost = round(idle_min * idle_rate, 2)
+
+    def _frozen(at_start, live):
+        """The session's value, falling back to the charger's for sessions
+        that predate the freeze (before 2026-11-12) and carry none."""
+        return at_start if at_start is not None else live
+
+    idle_rate = _frozen(
+        sess.idle_fee_per_min_at_start,
+        charger.idle_fee_per_min if charger else None,
+    )
+    idle_rate = float(idle_rate) if idle_rate is not None else 0.0
+    idle_grace = _frozen(
+        sess.idle_grace_minutes_at_start,
+        charger.idle_grace_minutes if charger else None,
+    )
+    idle_grace = int(idle_grace) if idle_grace is not None else 0
+    idle_on = _frozen(
+        sess.idle_fee_enabled_at_start,
+        charger.idle_fee_enabled if charger else None,
+    )
+    idle_on = bool(idle_on)
 
     start_utc, end_utc = _tl._window(sess)
     lines = await _tl.fetch_log_lines(
@@ -1980,8 +2007,8 @@ async def session_timeline(
             "energy_cost": energy_cost,
             "idle_minutes": idle_min,
             "idle_rate_per_min": idle_rate,
-            "idle_grace_minutes": int(charger.idle_grace_minutes or 0) if charger else 0,
-            "idle_fee_enabled": bool(charger.idle_fee_enabled) if charger else False,
+            "idle_grace_minutes": idle_grace,
+            "idle_fee_enabled": idle_on,
             "idle_cost": idle_cost,
             "total": round(energy_cost + idle_cost, 2),
         },
@@ -2356,8 +2383,14 @@ async def get_my_active_session(
                 out.soc = float(mv.soc)
                 break
 
-    if charger and charger.tariff_per_kwh is not None:
-        out.tariff_per_kwh = float(charger.tariff_per_kwh)
+    # The rate this charge started on, not the one the operator may have set
+    # since. A price edit halfway through a charge must not change what the
+    # customer watching their phone is told they owe.
+    _rate = sess.tariff_per_kwh_at_start
+    if _rate is None and charger is not None:
+        _rate = charger.tariff_per_kwh
+    if _rate is not None:
+        out.tariff_per_kwh = float(_rate)
         out.cost = round(out.energy * out.tariff_per_kwh, 2)
 
     return out
@@ -7031,7 +7064,10 @@ def _session_money(s, c) -> tuple:
     kwh = float(s.energy_consumed or 0)
     rate = s.tariff_per_kwh_at_start
     if rate is None:
-        rate = c.tariff_per_kwh
+        # getattr, not c.tariff_per_kwh: a session whose charger row has been
+        # deleted still has to price, and every caller reaching for the
+        # fallback would otherwise need its own None check.
+        rate = getattr(c, "tariff_per_kwh", None)
     rate = float(rate or 0)
     return kwh, rate, round(kwh * rate, 2), round(float(s.idle_fee_amount or 0), 2)
 
