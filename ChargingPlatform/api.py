@@ -7332,10 +7332,35 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
 
     if charger_id:
         q = q.filter(Charger.charge_point_id == charger_id)
+
+    # Which clock the billing period is measured on, and the two answers are
+    # not the same.
+    #
+    # A roaming settlement is dated by when the charge ENDED. Clause 4.8 of
+    # the eRoaming Agreement: "a charging transaction shall be deemed to
+    # belong to the calendar month upon which it ends", with the worked
+    # example of one beginning 28 February 1900H and ending 1 March 0100H
+    # belonging to March. Dating it by the start, as this did, would put a
+    # charge plugged in at 23:50 on the last of the month in our invoice for
+    # that month and in the partner's records for the next one. Six November
+    # sessions, none of them across a month end, so nothing has gone wrong
+    # yet; it is a matter of volume before one does.
+    #
+    # A tenant's report is our own and keeps the start time, which is what
+    # every internal figure quoted so far has meant. Changing that basis
+    # would silently restate past months for no contractual reason.
+    if party_id:
+        when = func.coalesce(ChargingSession.unplugged_at,
+                             ChargingSession.stop_time,
+                             ChargingSession.start_time)
+        dating_basis = "End of charge"
+    else:
+        when = ChargingSession.start_time
+        dating_basis = "Start of charge"
     if start_dt:
-        q = q.filter(ChargingSession.start_time >= start_dt)
+        q = q.filter(when >= start_dt)
     if end_dt:
-        q = q.filter(ChargingSession.start_time <= end_dt)
+        q = q.filter(when <= end_dt)
 
     rows, breakdown = [], {}
     for s, c in q.order_by(ChargingSession.start_time).all():
@@ -7380,6 +7405,7 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
         "bill_to": bill_to,
         "scope_label": scope_label,
         "scope_value": scope_value,
+        "dating_basis": dating_basis,
         "settlement": _settlement(rows, discount_pct),
     }
 
@@ -7506,6 +7532,7 @@ async def export_invoice(
     w.writerow([])
     for k, v in (("Document No", doc_no), ("Generated", meta["generated"]),
                  ("Billing Period", meta["period"]),
+                 ("Dated by", meta.get("dating_basis", "")),
                  (meta["scope_label"], meta["scope_value"]),
                  ("Sessions", len(rows))):
         w.writerow([k, v])

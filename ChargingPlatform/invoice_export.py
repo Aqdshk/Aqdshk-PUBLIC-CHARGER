@@ -267,6 +267,7 @@ def build_xlsx(meta: dict, rows: list, breakdown: Optional[list] = None) -> byte
             ("Document No", meta.get("document_no", "")),
             ("Generated", meta.get("generated", "")),
             ("Billing Period", meta.get("period", "")),
+            ("Dated by", meta.get("dating_basis", "")),
             (meta.get("scope_label", "Scope"), meta.get("scope_value", "")),
             ("Sessions", meta.get("count", 0)),
         ]
@@ -490,6 +491,10 @@ class _Invoice:
             ("Date", self.meta.get("generated", "")),
             ("Terms", PAYMENT_TERMS),
             ("Billing Period", self.meta.get("period", "")),
+            # Which end of a charge decides its month. Spelled out because a
+            # charge that runs across midnight on the last of the month lands
+            # in a different invoice depending on the answer.
+            ("Dated by", self.meta.get("dating_basis", "")),
             (self.meta.get("scope_label", "Scope"),
              self.meta.get("scope_value", "")),
         ], x=112, width=pdf.w - 12 - 112, label_w=30)
@@ -565,10 +570,17 @@ class _Invoice:
                  "2. Charges are per charging session recorded by the "
                  "charge point. The session list is attached.\n"
                  "3. Kindly email the remittance advice to us once paid.")
+        n = 4
+        if self.meta.get("dating_basis") == "End of charge":
+            notes += ("\n%d. A charging session belongs to the calendar month "
+                      "in which it ends, per clause 4.8 of the eRoaming "
+                      "Agreement." % n)
+            n += 1
         if st:
-            notes += ("\n4. The eRoaming discount is " + pct_text(st["discount_pct"])
-                      + "% of the net revenue of each charging session, per "
-                      "Appendix A of the eRoaming Agreement.")
+            notes += ("\n%d. The eRoaming discount is %s%% of the net revenue "
+                      "of each charging session, per Appendix A of the "
+                      "eRoaming Agreement."
+                      % (n, pct_text(st["discount_pct"])))
         pdf.multi_cell(W, 4, notes)
         pdf.ln(10)
         pdf.set_font("helvetica", "", 8)
