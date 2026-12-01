@@ -7299,6 +7299,7 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
     )
     bill_to = None
     scope_label, scope_value = "Tenant", "All tenants"
+    discount_pct = None
 
     if party_id:
         from ocpi.router import _cdr_settled_sql
@@ -7320,6 +7321,7 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
             bill_to = bill_to + "\n" + partner.billing_address.strip()
         scope_label = "Roaming partner"
         scope_value = "%s/%s" % (partner.country_code, partner.party_id)
+        discount_pct = getattr(partner, "settlement_discount_pct", None)
     else:
         key = (tenant or "").strip().lower()
         if key and key != "all":
@@ -7378,6 +7380,34 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
         "bill_to": bill_to,
         "scope_label": scope_label,
         "scope_value": scope_value,
+        "settlement": _settlement(rows, discount_pct),
+    }
+
+
+def _settlement(rows, discount_pct) -> Optional[dict]:
+    """What the partner owes after their agreement's discount.
+
+    Returns None when no discount is recorded for the partner, or when the
+    report is a tenant's own, which is internal and discounts nothing. The
+    caller then invoices the gross, exactly as before.
+
+    The percentage is taken off each session and the results are summed,
+    rather than taken off the month's total. Voltality's Appendix A prices
+    it that way — "applied to the net revenue of each charging session" —
+    and a per-session figure is one the partner can check against the CDRs
+    they already hold. The two differ by a few sen, which is precisely the
+    kind of difference that costs an afternoon to explain.
+    """
+    if discount_pct is None:
+        return None
+    pct = float(discount_pct)
+    gross = round(sum(r["total"] for r in rows), 2)
+    discount = round(sum(round(r["total"] * pct / 100.0, 2) for r in rows), 2)
+    return {
+        "discount_pct": pct,
+        "gross": gross,
+        "discount": discount,
+        "net": round(gross - discount, 2),
     }
 
 
@@ -7494,6 +7524,20 @@ async def export_invoice(
         "total": round(sum(r["total"] for r in rows), 2),
     }
     w.writerow(["TOTAL"] + ["" if c not in t else t[c] for c in cols[1:]])
+    st = meta.get("settlement")
+    if st:
+        # The three lines that turn a list of charges into an amount owed.
+        # Without them a reader sums the column and invoices the gross, which
+        # is the whole fault this was added to stop.
+        w.writerow([])
+        for label, value in (
+            ("Subtotal (gross charges)", "%.2f" % st["gross"]),
+            ("Less eRoaming discount %s%% (Appendix A)"
+             % invoice_export.pct_text(st["discount_pct"]),
+             "-%.2f" % st["discount"]),
+            ("TOTAL PAYABLE (MYR)", "%.2f" % st["net"]),
+        ):
+            w.writerow([label, value])
     # BOM so Excel reads it as UTF-8 rather than mangling the address.
     return Response(
         content="\ufeff" + buf.getvalue(),

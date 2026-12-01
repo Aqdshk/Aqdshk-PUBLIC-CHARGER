@@ -178,6 +178,12 @@
                         <div class="inv-card hl"><div class="inv-icon">📈</div><div class="inv-val" id="netProfit">-</div><div class="inv-lbl">Net Profit</div></div>
                     </div>
 
+                    <!-- A roaming settlement is not the same number as the
+                         revenue above it: the agreement takes a percentage.
+                         Shown on screen as well as in the file, so nobody
+                         quotes the gross from this page in an email. -->
+                    <div id="settlementBox" style="display:none;margin-bottom:14px;"></div>
+
                     <div class="tbl-grid">
                         <div class="card" style="margin-bottom:0;">
                             <div class="card-header"><span class="card-title"><span>🔌</span> By Charger</span></div>
@@ -450,6 +456,8 @@
                 document.getElementById('maintenanceCost').textContent = sum.maintenance.total_cost.toFixed(2);
                 document.getElementById('totalHours').textContent = sum.duration.total_hours.toFixed(1);
                 document.getElementById('pricePerKwh').textContent = sum.energy.price_per_kwh.toFixed(2);
+                // A tenant report is internal and discounts nothing.
+                renderSettlement(null);
                 document.getElementById('netProfit').textContent = sum.net_profit.toFixed(2);
 
                 const bb = document.getElementById('chargerBreakdown');
@@ -475,6 +483,29 @@
             } catch(e){ console.error('Error:',e); }
         }
         
+        // Gross, the agreement's deduction, and what is actually owed. Null
+        // hides the box, which is the case for a tenant's own report and for
+        // a partner whose agreement records no discount.
+        function renderSettlement(st) {
+            const box = document.getElementById('settlementBox');
+            if (!st) { box.style.display = 'none'; box.innerHTML = ''; return; }
+            const money = v => 'RM' + Number(v).toFixed(2);
+            const row = (label, value, strong) =>
+                `<div style="display:flex;justify-content:space-between;gap:16px;padding:7px 0;${strong ? 'border-top:1px solid var(--border,rgba(238,240,245,.09));margin-top:4px;' : ''}">`
+                + `<span style="${strong ? 'font-weight:600;' : 'color:var(--text-muted,#8A8AB0);'}">${label}</span>`
+                + `<span style="font-variant-numeric:tabular-nums;${strong ? 'font-weight:600;font-size:15px;' : ''}">${value}</span></div>`;
+            box.innerHTML =
+                '<div class="card" style="margin-bottom:0;">'
+                + '<div class="card-header"><span class="card-title"><span>🧾</span> Settlement</span></div>'
+                + '<div style="padding:12px 16px 14px;">'
+                + row('Charges to users', money(st.gross), false)
+                + row(`Less eRoaming discount ${st.discount_pct}% (Appendix A)`,
+                      '-' + money(st.discount), false)
+                + row('Total payable to us', money(st.net), true)
+                + '</div></div>';
+            box.style.display = '';
+        }
+
         // A partner settlement, drawn from the same endpoint that builds the
         // file, so the screen cannot drift from the attachment. Maintenance
         // and net profit are blanked: a partner is invoiced for charges, not
@@ -497,6 +528,7 @@
                 document.getElementById('totalRevenue').textContent = (t.total || 0).toFixed(2);
                 document.getElementById('maintenanceCost').textContent = '—';
                 document.getElementById('netProfit').textContent = '—';
+                renderSettlement((j.meta || {}).settlement);
 
                 reportData.breakdown = {};
                 (j.breakdown || []).forEach(b => {

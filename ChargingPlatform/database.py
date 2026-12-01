@@ -778,6 +778,22 @@ class OcpiPartner(Base):
     # an invoice a finance team can file. Newlines separate the lines as they
     # should print.
     billing_address = Column(String(512), nullable=True)
+    # What this partner's roaming agreement discounts off the settlement, as
+    # a percentage of each session.
+    #
+    # Voltality's Appendix A, signed 21 July 2026, is a flat 5% on "the net
+    # revenue of each charging session ... including but not limited to fees
+    # as calculated by energy consumed, time spent, parking costs, idling
+    # fees ... and all taxes". So it comes off the session total, not off the
+    # energy line, and it is applied per session rather than to the month's
+    # sum, which is what the clause says and what makes each line provable.
+    #
+    # NULL means no discount has been recorded, and the settlement is drawn
+    # at face value. That is the honest default in both directions: a partner
+    # whose agreement nobody has read must not be quietly discounted, and one
+    # whose agreement grants a discount must not be quietly billed the full
+    # amount. Entering it is a deliberate act by whoever read the contract.
+    settlement_discount_pct = Column(Numeric(5, 2), nullable=True)
 
     __table_args__ = (UniqueConstraint("country_code", "party_id", name="uq_ocpi_partner"),)
 

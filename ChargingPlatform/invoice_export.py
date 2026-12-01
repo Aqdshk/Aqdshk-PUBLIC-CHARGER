@@ -167,6 +167,22 @@ def amount_in_words(amount: float) -> str:
     return text + " ONLY"
 
 
+def pct_text(pct) -> str:
+    """5.0 reads as "5", 2.5 as "2.5". A trailing ".0" on a contract rate
+    looks like a figure someone typed badly."""
+    f = float(pct or 0)
+    return ("%.2f" % f).rstrip("0").rstrip(".") or "0"
+
+
+def payable(meta: dict, totals: dict) -> float:
+    """What the document asks for: the net after any agreed discount, or
+    the gross when none applies. One definition, so the figure in words,
+    the figure in the totals row and the figure a partner pays cannot
+    drift apart."""
+    st = (meta or {}).get("settlement")
+    return float(st["net"]) if st else float(totals.get("total") or 0)
+
+
 def _totals(rows: Iterable[dict]) -> dict:
     rows = list(rows)
     return {
@@ -300,6 +316,25 @@ def build_xlsx(meta: dict, rows: list, breakdown: Optional[list] = None) -> byte
             ws.write_string(r, ci, "", f_tot_text)
     if rows:
         ws.autofilter(top, 0, r - 1, len(COLUMNS) - 1)
+
+    # The settlement, under the totals row. Whoever opens this workbook to
+    # check an invoice must be able to reach the same amount payable without
+    # knowing that a contract takes a percentage off it.
+    st = meta.get("settlement")
+    if st:
+        money_col = next((i for i, c in enumerate(COLUMNS) if c[0] == "total"),
+                         len(COLUMNS) - 1)
+        r += 1
+        for label, value, bold in (
+            ("Subtotal, charges to users", st["gross"], False),
+            ("Less eRoaming discount %s%% (Appendix A)"
+             % pct_text(st["discount_pct"]), -st["discount"], False),
+            ("TOTAL PAYABLE (MYR)", st["net"], True),
+        ):
+            ws.write_string(r, 0, label, f_tot_text if bold else f_text)
+            ws.write_number(r, money_col, round(value, 2),
+                            pick_tot["money"] if bold else pick["money"])
+            r += 1
 
     # ── By charger ─────────────────────────────────────────────────────
     if breakdown:
@@ -489,27 +524,52 @@ class _Invoice:
                             aligns=["L", "L", "R", "C", "R", "R"])
 
         pdf.ln(1)
+
+        # A roaming agreement's discount, shown as its own line rather than
+        # folded into the rates. The partner has to be able to see the gross
+        # we charged their users, the deduction their contract grants them,
+        # and the difference, and agree with all three. Netting it off
+        # quietly would mean our line rates no longer matched the CDRs they
+        # hold, and that is an argument, not an invoice.
+        st = self.meta.get("settlement")
+        if st:
+            pdf.set_font("helvetica", "", 9.5)
+            pdf.cell(sum(widths[:-1]), 6, "Subtotal, charges to users", align="R")
+            pdf.cell(widths[-1], 6, "%.2f" % st["gross"], align="R",
+                     new_x="LMARGIN", new_y="NEXT")
+            pdf.cell(sum(widths[:-1]), 6,
+                     "Less : eRoaming discount %s%% (Appendix A)"
+                     % pct_text(st["discount_pct"]), align="R")
+            pdf.cell(widths[-1], 6, "-%.2f" % st["discount"], align="R",
+                     new_x="LMARGIN", new_y="NEXT")
+
+        due = payable(self.meta, self.t)
         pdf.set_font("helvetica", "B", 10)
-        pdf.cell(sum(widths[:-1]), 7, "Total", align="R")
-        pdf.cell(widths[-1], 7, "%.2f" % self.t["total"], align="R",
+        pdf.cell(sum(widths[:-1]), 7, "Total payable" if st else "Total",
+                 align="R")
+        pdf.cell(widths[-1], 7, "%.2f" % due, align="R",
                  new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("helvetica", "B", 8.5)
         pdf.set_text_color(*self._rgb(GREEN))
-        pdf.multi_cell(W, 5, amount_in_words(self.t["total"]))
+        pdf.multi_cell(W, 5, amount_in_words(due))
         pdf.set_text_color(*self._rgb(INK))
         pdf.ln(3)
 
         pdf.set_font("helvetica", "B", 8)
         pdf.cell(W, 5, "Notes :", new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("helvetica", "", 7.5)
-        pdf.multi_cell(W, 4,
-                       "1. All cheques should be crossed and made payable to "
-                       + COMPANY_NAME + ".\n"
-                       "   " + BANK_NAME + ", " + BANK_ADDRESS + "\n"
-                       "   Account No : " + BANK_ACCOUNT + "\n"
-                       "2. Charges are per charging session recorded by the "
-                       "charge point. The session list is attached.\n"
-                       "3. Kindly email the remittance advice to us once paid.")
+        notes = ("1. All cheques should be crossed and made payable to "
+                 + COMPANY_NAME + ".\n"
+                 "   " + BANK_NAME + ", " + BANK_ADDRESS + "\n"
+                 "   Account No : " + BANK_ACCOUNT + "\n"
+                 "2. Charges are per charging session recorded by the "
+                 "charge point. The session list is attached.\n"
+                 "3. Kindly email the remittance advice to us once paid.")
+        if st:
+            notes += ("\n4. The eRoaming discount is " + pct_text(st["discount_pct"])
+                      + "% of the net revenue of each charging session, per "
+                      "Appendix A of the eRoaming Agreement.")
+        pdf.multi_cell(W, 4, notes)
         pdf.ln(10)
         pdf.set_font("helvetica", "", 8)
         pdf.cell(70, 5, "", border="T", new_x="LMARGIN", new_y="NEXT")
