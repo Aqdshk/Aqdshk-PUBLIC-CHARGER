@@ -66,7 +66,11 @@ cd ChargingPlatform
 python -m pytest tests/ -q
 ```
 
-**426 passed** plus 157 subtests, about 20 seconds, as of 1 December 2026.
+**442 passed** plus 157 subtests, about 25 seconds, as of 8 December 2026.
+
+A fresh clone reported "439 passed, 3 skipped" until `pymupdf` was added
+to `requirements.txt`. If you see skips, something a test needs is not
+installed: a skipped test is a test nobody is running.
 
 ### 4. Never put a secret in a commit, a PR body, or a test
 
@@ -152,7 +156,7 @@ ChargingPlatform/      the whole platform. Python, FastAPI, SQLAlchemy
   connectivity.py      SIM vs WiFi, the connection event log
   templates/           the dashboard. Plain HTML + vanilla JS, no build step
   static/styles.css    one stylesheet for all of it
-  tests/               10 test files, 426 tests. SQLite, no network needed
+  tests/               13 test files, 442 tests. SQLite, no network needed
   migrations/versions/ Alembic migrations
 AppEV/                 the Flutter customer app, served at /app/
 CustomerService/       the support chatbot, container customer-service
