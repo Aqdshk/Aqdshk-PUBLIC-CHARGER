@@ -23,3 +23,12 @@ pywebpush>=2.0.0
 # passed a test the container then failed.
 xlsxwriter>=3.3.4
 fpdf2>=2.8.1
+
+# Reading a PDF back, to check the invoice we just wrote says what it
+# should. The app never imports this: fpdf2 writes the document and
+# pymupdf only reads it again in the tests. It sits here rather than in a
+# separate dev file because three invoice tests skip silently without it,
+# and a test that skips on a fresh clone is a test nobody runs. A new
+# laptop set up on 8 December 2026 reported "439 passed, 3 skipped" and
+# the three were these.
+pymupdf>=1.24

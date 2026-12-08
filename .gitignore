@@ -58,10 +58,16 @@ ESP-Charger-RND/.vscode/
 secrets/
 
 # AI dev tooling (local context for Claude/Codex/agents — NOT project code)
+#
+# CLAUDE.md is no longer one of these. It began as personal scratch, which
+# is why it was ignored in June, and is now the working rules a second
+# engineer is handed: the deploy flags that default to false, the clocks
+# that are not all UTC, the response_model that drops undeclared fields.
+# Ignored, it had to be copied between machines by hand, and the copies
+# went stale in a week. Tracked, every clone carries it.
 .claude/
 .codex/
 .agents/
-CLAUDE.md
 AGENTS.md
 graphify-out/
 
