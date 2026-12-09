@@ -28,14 +28,27 @@
         .sticker .url { font-size: 8px; color: #999; margin-top: 6px;
                         word-break: break-all; font-family: monospace; }
 
+        /* Every colour here is a stylesheet variable. The first version of
+           this page hardcoded #111 behind its inputs and a muted purple for
+           its labels, which looked like a different product in dark mode and
+           was unreadable in light mode, because styles.css carries a real
+           [data-theme="light"] block. */
         .pick { max-height: 320px; overflow: auto; border: 1px solid var(--border);
-                border-radius: 8px; padding: 6px; }
+                border-radius: var(--radius-sm); padding: 6px;
+                background: var(--bg-base); }
         .pick label { display: flex; align-items: center; gap: 10px;
-                      padding: 7px 10px; border-radius: 6px; cursor: pointer;
-                      font-size: 13px; }
-        .pick label:hover { background: var(--bg-hover, rgba(255,255,255,.04)); }
-        .pick .cid { font-family: monospace; }
-        .pick .meta { margin-left: auto; font-size: 11px; color: var(--text-muted, #8A8AB0); }
+                      padding: 7px 10px; border-radius: var(--radius-sm);
+                      cursor: pointer; font-size: 12px;
+                      color: var(--text-primary);
+                      transition: background var(--transition); }
+        .pick label:hover { background: var(--bg-elevated); }
+        .pick .cid { font-family: ui-monospace, Menlo, Consolas, monospace; }
+        .pick .nm { color: var(--text-secondary); }
+        .pick .meta { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+        .pick .none { padding: 14px; font-size: 12px; color: var(--text-muted); }
+
+        .qr-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+        .qr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 
         @media print {
             .sidebar, .top-header, .no-print { display: none !important; }
@@ -91,7 +104,7 @@
         <header class="top-header">
             <div class="header-left">
                 <button class="hamburger" id="hamburger"><span></span><span></span><span></span></button>
-                <h1 class="page-title"><span>&#9633;</span> QR Generator</h1>
+                <h1 class="page-title"><span>🔳</span> QR Generator</h1>
             </div>
             <div class="header-right">
                 <span id="pickCount" class="header-info">Loading chargers...</span>
@@ -102,47 +115,49 @@
         <div class="dashboard-container fade-in">
             <div class="card no-print" style="margin-bottom:16px;">
                 <div class="card-header">
-                    <span class="card-title"><span>&#9881;</span> Which chargers</span>
-                    <span id="tenantNote" style="font-size:12px;color:var(--text-muted,#8A8AB0);"></span>
+                    <span class="card-title"><span>🔌</span> Which chargers</span>
+                    <span id="tenantNote" class="qr-hint" style="margin:0;"></span>
                 </div>
-                <div style="padding:14px 16px;">
-                    <div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+                <div style="padding:12px 0 14px;">
+                    <div class="qr-actions" style="padding:0 14px;">
                         <button class="btn btn-secondary btn-small" onclick="pickAll(true)">Select all</button>
                         <button class="btn btn-secondary btn-small" onclick="pickAll(false)">Select none</button>
                         <button class="btn btn-secondary btn-small" onclick="pickPublished()">Only published</button>
                     </div>
-                    <div class="pick" id="pick"></div>
+                    <div style="padding:0 14px;"><div class="pick" id="pick"></div></div>
 
-                    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;">
-                        <div style="flex:2;min-width:260px;">
-                            <label style="font-size:12px;color:var(--text-muted,#8A8AB0);">Base URL</label>
-                            <input id="baseUrl" type="text" value="https://charger.czeros.tech/pay"
-                                   style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-size:13px;">
+                    <div class="form-row" style="margin-top:12px;">
+                        <div class="form-group" style="flex:2;">
+                            <label for="baseUrl">Base URL</label>
+                            <input id="baseUrl" type="text" value="https://charger.czeros.tech/pay">
                         </div>
-                        <div style="flex:1;min-width:140px;">
-                            <label style="font-size:12px;color:var(--text-muted,#8A8AB0);">Connector</label>
-                            <input id="connector" type="number" min="1" value="1"
-                                   style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-size:13px;">
+                        <div class="form-group" style="flex:1;">
+                            <label for="connector">Connector</label>
+                            <input id="connector" type="number" min="1" value="1">
                         </div>
                     </div>
 
-                    <details style="margin-top:14px;">
-                        <summary style="cursor:pointer;font-size:12px;color:var(--text-muted,#8A8AB0);">
+                    <details style="padding:0 14px;">
+                        <summary class="qr-hint" style="cursor:pointer;margin:0;">
                             Add an id by hand, for a charger not commissioned yet
                         </summary>
-                        <textarea id="manual" placeholder="One id per line. Optional id,connector per row."
-                                  style="width:100%;min-height:72px;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-family:monospace;font-size:12px;"></textarea>
-                        <div style="font-size:11px;color:var(--text-muted,#8A8AB0);margin-top:6px;">
+                        <div class="form-group" style="padding:8px 0 0;">
+                            <textarea id="manual" style="min-height:72px;font-family:ui-monospace,Menlo,Consolas,monospace;"
+                                      placeholder="One id per line. Optional id,connector per row."></textarea>
+                        </div>
+                        <div class="qr-hint">
                             Nothing checks these against the database. A typo prints a sticker that leads nowhere.
                         </div>
                     </details>
 
-                    <button class="btn btn-success" style="margin-top:14px;" onclick="render()">Generate QR codes</button>
+                    <div style="padding:14px 14px 0;">
+                        <button class="btn btn-success" onclick="render()">Generate QR codes</button>
+                    </div>
                 </div>
             </div>
 
             <div id="grid" class="qr-grid"></div>
-            <div id="empty" style="color:var(--text-muted,#8A8AB0);font-size:13px;"></div>
+            <div id="empty" class="qr-hint"></div>
         </div>
     </div>
 
@@ -177,7 +192,7 @@
         const box = document.getElementById('pick');
         const count = document.getElementById('pickCount');
         if (!CHARGERS.length) {
-            box.innerHTML = '<div style="padding:14px;font-size:13px;color:var(--text-muted,#8A8AB0);">'
+            box.innerHTML = '<div class="none">'
                 + 'No chargers in this tenant. Switch the tenant in the sidebar, or add an id by hand below.</div>';
             count.textContent = '0 chargers';
             return;
@@ -189,7 +204,7 @@
             return '<label><input type="checkbox" class="pickbox" value="' + esc(id) + '"'
                  + ' data-pub="' + (c.roaming_published ? '1' : '0') + '">'
                  + '<span class="cid">' + esc(id) + '</span>'
-                 + (nm ? '<span style="color:var(--text-muted,#8A8AB0);">' + esc(nm) + '</span>' : '')
+                 + (nm ? '<span class="nm">' + esc(nm) + '</span>' : '')
                  + '<span class="meta">' + esc(c.tenant || '') + ' &middot; ' + pub + ' &middot; ' + esc(c.status || '') + '</span>'
                  + '</label>';
         }).join('');
