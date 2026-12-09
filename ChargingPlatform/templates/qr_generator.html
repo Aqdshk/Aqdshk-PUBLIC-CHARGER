@@ -184,7 +184,11 @@
         } catch (e) {
             CHARGERS = [];
         }
-        note.textContent = (t && t !== 'all') ? ('Tenant: ' + t) : 'All tenants';
+        // Say where the tenant is changed. The picker is in the sidebar, the
+        // same one every page uses, and a bare "Tenant: czero-tng" reads as a
+        // fixed property of the page rather than a choice.
+        note.textContent = ((t && t !== 'all') ? ('Tenant: ' + t) : 'All tenants')
+                         + ' · change it in the sidebar';
         drawPicker();
     }
 
@@ -209,6 +213,16 @@
                  + '</label>';
         }).join('');
         count.textContent = CHARGERS.length + ' charger' + (CHARGERS.length === 1 ? '' : 's');
+
+        // Draw the stickers straight away rather than waiting for a click.
+        // The old page kept a charger id in a textarea and rendered on load,
+        // so opening it always showed a QR. Boxes that start empty, with the
+        // codes behind a button, look like the page is broken.
+        pickPublished();
+        // A tenant whose chargers are all hidden would otherwise come up
+        // blank. Showing them is right here: a sticker is printed before a
+        // charger is published, not after.
+        if (!document.querySelector('.pickbox:checked')) pickAll(true);
     }
 
     function esc(s) {
@@ -217,13 +231,18 @@
             .replace(/"/g, '&quot;');
     }
 
+    // Selecting and drawing are one action. A tick that changes nothing on
+    // screen until a separate button is pressed reads as a page that is not
+    // responding, which is how the stickers came to look missing.
     function pickAll(on) {
         document.querySelectorAll('.pickbox').forEach(b => { b.checked = on; });
+        render();
     }
     function pickPublished() {
         document.querySelectorAll('.pickbox').forEach(b => {
             b.checked = b.dataset.pub === '1';
         });
+        render();
     }
 
     function render() {
@@ -244,7 +263,7 @@
         const grid = document.getElementById('grid');
         const empty = document.getElementById('empty');
         grid.innerHTML = '';
-        empty.textContent = all.length ? '' : 'Nothing selected. Tick a charger above, then generate.';
+        empty.textContent = all.length ? '' : 'Nothing selected. Tick a charger above.';
 
         const byId = {};
         CHARGERS.forEach(c => { byId[c.charge_point_id] = c; });
@@ -289,6 +308,13 @@
         sidebarOverlay.classList.toggle('active');
     });
     sidebarOverlay.addEventListener('click', closeSidebar);
+
+    // Redraw on any change. Delegated, because drawPicker replaces the
+    // checkboxes whenever the tenant changes.
+    document.getElementById('pick').addEventListener('change', render);
+    ['baseUrl', 'connector', 'manual'].forEach(id => {
+        document.getElementById(id).addEventListener('input', render);
+    });
 </script>
 </body>
 </html>
