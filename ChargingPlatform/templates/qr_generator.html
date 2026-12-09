@@ -1,168 +1,269 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>PlagSini — Charger QR Generator</title>
-<style>
-  :root {
-    --bg: #0A0A1A;
-    --card: #15152B;
-    --accent: #5B8DEF;
-    --accent-2: #7C5BEF;
-    --text: #EAEAF5;
-    --muted: #8A8AB0;
-    --border: #2A2A4A;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; padding: 24px;
-    background: var(--bg); color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  }
-  h1 {
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-    margin: 0 0 4px;
-  }
-  p.sub { color: var(--muted); margin: 0 0 24px; }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Generator - Plag Sini</title>
+    <link rel="icon" href="/static/logo.png" type="image/png">
+    <link rel="stylesheet" href="/static/styles.css?v=19">
+    <script src="/static/theme.js?v=2"></script>
+    <script src="/static/tenant.js?v=3"></script>
+    <style>
+        /* Only what the stickers need. Everything else comes from the
+           dashboard stylesheet, so this page cannot drift from the rest. */
+        .qr-grid { display: grid; gap: 16px;
+                   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+        .sticker { background: #fff; color: #111; border-radius: 12px;
+                   padding: 18px; text-align: center;
+                   page-break-inside: avoid; break-inside: avoid; }
+        .sticker .brand { font-size: 16px; font-weight: 700; color: #00A651; }
+        .sticker .tagline { font-size: 10px; color: #666; letter-spacing: 2px;
+                            margin-bottom: 10px; }
+        .sticker img.qr { width: 200px; height: 200px; display: block;
+                          margin: 0 auto; image-rendering: pixelated; }
+        .sticker .cid { font-family: monospace; font-size: 13px;
+                        font-weight: 700; margin-top: 10px; }
+        .sticker .nm { font-size: 11px; color: #444; margin-top: 2px; }
+        .sticker .conn { font-size: 11px; color: #666; margin-top: 2px; }
+        .sticker .url { font-size: 8px; color: #999; margin-top: 6px;
+                        word-break: break-all; font-family: monospace; }
 
-  .controls {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 12px; padding: 20px; margin-bottom: 20px;
-    max-width: 800px;
-  }
-  textarea, input {
-    width: 100%; padding: 12px; background: #1E1E3C; color: var(--text);
-    border: 1px solid var(--border); border-radius: 8px;
-    font-family: inherit; font-size: 14px; resize: vertical;
-  }
-  textarea { min-height: 100px; font-family: monospace; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+        .pick { max-height: 320px; overflow: auto; border: 1px solid var(--border);
+                border-radius: 8px; padding: 6px; }
+        .pick label { display: flex; align-items: center; gap: 10px;
+                      padding: 7px 10px; border-radius: 6px; cursor: pointer;
+                      font-size: 13px; }
+        .pick label:hover { background: var(--bg-hover, rgba(255,255,255,.04)); }
+        .pick .cid { font-family: monospace; }
+        .pick .meta { margin-left: auto; font-size: 11px; color: var(--text-muted, #8A8AB0); }
 
-  .row { display: flex; gap: 12px; flex-wrap: wrap; }
-  .row > * { flex: 1; min-width: 200px; }
-
-  button {
-    margin-top: 16px; padding: 12px 24px;
-    background: linear-gradient(90deg, var(--accent), var(--accent-2));
-    color: #fff; border: none; border-radius: 8px;
-    font-size: 15px; font-weight: 600; cursor: pointer;
-  }
-  button.secondary {
-    background: transparent; border: 1px solid var(--border); color: var(--text);
-  }
-
-  .grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 20px;
-  }
-  .sticker {
-    background: #fff; color: #000; border-radius: 12px;
-    padding: 20px; text-align: center;
-    page-break-inside: avoid; break-inside: avoid;
-    box-shadow: 0 4px 16px rgba(0,0,0,0.3);
-  }
-  .sticker .brand {
-    font-size: 18px; font-weight: 800; color: #5B8DEF;
-    margin-bottom: 4px;
-  }
-  .sticker .tagline {
-    font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 2px;
-    margin-bottom: 12px;
-  }
-  .sticker img.qr {
-    width: 220px; height: 220px;
-    margin: 0 auto; display: block;
-    image-rendering: pixelated;
-  }
-  .sticker .charger-id {
-    font-family: monospace; font-size: 13px; font-weight: 700;
-    margin-top: 12px; color: #1a1a1a;
-  }
-  .sticker .conn { font-size: 11px; color: #555; margin-top: 2px; }
-  .sticker .scan-msg {
-    font-size: 13px; color: #1a1a1a; font-weight: 600; margin-top: 8px;
-  }
-  .sticker .url {
-    font-size: 9px; color: #888; word-break: break-all;
-    margin-top: 6px; font-family: monospace;
-  }
-
-  @media print {
-    body { background: #fff; padding: 0; color: #000; }
-    .controls, h1, p.sub, .no-print { display: none !important; }
-    .grid { grid-template-columns: repeat(2, 1fr); gap: 8mm; }
-    .sticker { box-shadow: none; border: 1px dashed #ccc; }
-  }
-</style>
+        @media print {
+            .sidebar, .top-header, .no-print { display: none !important; }
+            .main-content { margin: 0 !important; }
+            body { background: #fff; }
+            .qr-grid { grid-template-columns: repeat(2, 1fr); gap: 8mm; }
+            .sticker { border: 1px dashed #bbb; }
+        }
+    </style>
 </head>
 <body>
-  <h1>⚡ PlagSini Charger QR Generator</h1>
-  <p class="sub">Generate scannable QR stickers for each charger. Each QR opens the pay-and-charge page pre-filled with charger ID.</p>
+    <script src="/static/auth.js"></script>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
-  <div class="controls no-print">
-    <label for="baseUrl">Base URL</label>
-    <input id="baseUrl" type="text" value="https://charger.czeros.tech/pay" />
+    <nav class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo"><img src="/static/logo.png" alt="Logo"></div>
+            <div>
+                <div class="sidebar-title">Plag Sini</div>
+                <div class="sidebar-subtitle">Charging Platform</div>
+            </div>
+        </div>
+        <div class="sidebar-nav">
+            <div class="nav-section">
+                <div class="nav-section-title">Main Menu</div>
+                <a href="/" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span><span class="nav-item-text">Dashboard</span></a>
+                <a href="/analytics" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></span><span class="nav-item-text">Analytics & Insights</span></a>
+                <a href="/chargers" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v3a6 6 0 0 1-12 0V8Z"/></svg></span><span class="nav-item-text">Charger Status</span></a>
+                <a href="/sessions" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M8 12h8"/><path d="M8 16h5"/></svg></span><span class="nav-item-text">Sessions</span></a>
+                <a href="/metering" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg></span><span class="nav-item-text">Metering</span></a>
+                <a href="/faults" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><span class="nav-item-text">Faults</span></a>
+                <a href="/maintenance" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg></span><span class="nav-item-text">Maintenance</span></a>
+                <a href="/invoice" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span><span class="nav-item-text">Invoice & Reports</span></a>                <a href="/payment-settings" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg></span><span class="nav-item-text">Payment Gateway</span></a>
+                <a href="/topup" class="nav-item" target="_blank"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5"/><path d="M18 12h.01"/></svg></span><span class="nav-item-text">Top Up (User)</span></a>
+                <a href="/operations" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></span><span class="nav-item-text">OCPP Operations</span></a>
+                <a href="/admin/terminals" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M12 18h.01"/></svg></span><span class="nav-item-text">Payment Terminals</span></a>
+            </div>
+            <div class="nav-section">
+                <div class="nav-section-title">Administration</div>
+                <a href="/admin" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="nav-item-text">User Management</span></a>
+                <a href="/admin#tickets" class="nav-item" onclick="localStorage.setItem('adminTab','tickets')"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v14"/></svg></span><span class="nav-item-text">Support Tickets</span></a>
+                <a href="/admin?tab=staff" class="nav-item" onclick="localStorage.setItem('adminTab','staff')"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M8 10h.01"/><path d="M16 10h.01"/><path d="M8 14h.01"/><path d="M16 14h.01"/></svg></span><span class="nav-item-text">Staff Management</span></a>
+                <a href="/admin?tab=vendors" class="nav-item" onclick="localStorage.setItem('adminTab','vendors')"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v7.31"/><path d="M14 9.3V2"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/></svg></span><span class="nav-item-text">Vendor Access</span></a>
+                <a href="/admin/qr-generator" class="nav-item active"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 15h2v2h-2z"/><path d="M19 14v2"/><path d="M14 20h6"/><path d="M19 19v1"/></svg></span><span class="nav-item-text">QR Generator</span></a>
+            </div>
+        </div>
+        <div class="sidebar-footer">
+            <a href="/docs" target="_blank" class="nav-item"><span class="nav-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2Z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7Z"/></svg></span><span class="nav-item-text">API Docs</span></a>
+        </div>
+    </nav>
 
-    <div class="row">
-      <div>
-        <label for="connector">Default Connector ID</label>
-        <input id="connector" type="number" value="1" min="1" />
-      </div>
+    <div class="main-content">
+        <header class="top-header">
+            <div class="header-left">
+                <button class="hamburger" id="hamburger"><span></span><span></span><span></span></button>
+                <h1 class="page-title"><span>&#9633;</span> QR Generator</h1>
+            </div>
+            <div class="header-right">
+                <span id="pickCount" class="header-info">Loading chargers...</span>
+                <button class="btn btn-secondary btn-small no-print" onclick="window.print()">Print</button>
+            </div>
+        </header>
+
+        <div class="dashboard-container fade-in">
+            <div class="card no-print" style="margin-bottom:16px;">
+                <div class="card-header">
+                    <span class="card-title"><span>&#9881;</span> Which chargers</span>
+                    <span id="tenantNote" style="font-size:12px;color:var(--text-muted,#8A8AB0);"></span>
+                </div>
+                <div style="padding:14px 16px;">
+                    <div style="display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+                        <button class="btn btn-secondary btn-small" onclick="pickAll(true)">Select all</button>
+                        <button class="btn btn-secondary btn-small" onclick="pickAll(false)">Select none</button>
+                        <button class="btn btn-secondary btn-small" onclick="pickPublished()">Only published</button>
+                    </div>
+                    <div class="pick" id="pick"></div>
+
+                    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;">
+                        <div style="flex:2;min-width:260px;">
+                            <label style="font-size:12px;color:var(--text-muted,#8A8AB0);">Base URL</label>
+                            <input id="baseUrl" type="text" value="https://charger.czeros.tech/pay"
+                                   style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-size:13px;">
+                        </div>
+                        <div style="flex:1;min-width:140px;">
+                            <label style="font-size:12px;color:var(--text-muted,#8A8AB0);">Connector</label>
+                            <input id="connector" type="number" min="1" value="1"
+                                   style="width:100%;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-size:13px;">
+                        </div>
+                    </div>
+
+                    <details style="margin-top:14px;">
+                        <summary style="cursor:pointer;font-size:12px;color:var(--text-muted,#8A8AB0);">
+                            Add an id by hand, for a charger not commissioned yet
+                        </summary>
+                        <textarea id="manual" placeholder="One id per line. Optional id,connector per row."
+                                  style="width:100%;min-height:72px;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-input,#111);color:inherit;font-family:monospace;font-size:12px;"></textarea>
+                        <div style="font-size:11px;color:var(--text-muted,#8A8AB0);margin-top:6px;">
+                            Nothing checks these against the database. A typo prints a sticker that leads nowhere.
+                        </div>
+                    </details>
+
+                    <button class="btn btn-success" style="margin-top:14px;" onclick="render()">Generate QR codes</button>
+                </div>
+            </div>
+
+            <div id="grid" class="qr-grid"></div>
+            <div id="empty" style="color:var(--text-muted,#8A8AB0);font-size:13px;"></div>
+        </div>
     </div>
-
-    <label for="chargerList">Charger IDs (one per line) — optional <code>id,connector</code> override per row</label>
-    <textarea id="chargerList" placeholder="0748911403000065
-0748911403000484
-DC3001,2
-0748911403000426"></textarea>
-
-    <div style="display:flex; gap:12px; flex-wrap:wrap;">
-      <button onclick="render()">Generate QRs</button>
-      <button class="secondary" onclick="window.print()">Print</button>
-    </div>
-  </div>
-
-  <div id="grid" class="grid"></div>
 
 <script>
-  function render() {
-    const base = document.getElementById('baseUrl').value.trim().replace(/\/$/, '');
-    const defaultConn = parseInt(document.getElementById('connector').value, 10) || 1;
-    const lines = document.getElementById('chargerList').value
-      .split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const API_BASE = '/api';
+    let CHARGERS = [];
 
-    const grid = document.getElementById('grid');
-    grid.innerHTML = '';
+    function tok() {
+        return (window.STAFF_AUTH && window.STAFF_AUTH.token)
+            || localStorage.getItem('staffToken') || '';
+    }
 
-    lines.forEach(line => {
-      const [id, connOverride] = line.split(',').map(x => x.trim());
-      const conn = parseInt(connOverride, 10) || defaultConn;
-      const url = `${base}?charger=${encodeURIComponent(id)}&connector=${conn}`;
+    // The list follows the sidebar's tenant, exactly as the Chargers page
+    // does. Before this, the page offered a hardcoded list of four ids,
+    // three of which belonged to another fleet.
+    async function loadChargers() {
+        const t = (typeof window.currentTenant === 'function') ? window.currentTenant() : 'all';
+        const url = `${API_BASE}/chargers` + (t && t !== 'all' ? `?tenant=${encodeURIComponent(t)}` : '');
+        const note = document.getElementById('tenantNote');
+        try {
+            const r = await fetch(url, { headers: tok() ? { 'X-Staff-Token': tok() } : {} });
+            const rows = await r.json();
+            CHARGERS = Array.isArray(rows) ? rows : [];
+        } catch (e) {
+            CHARGERS = [];
+        }
+        note.textContent = (t && t !== 'all') ? ('Tenant: ' + t) : 'All tenants';
+        drawPicker();
+    }
 
-      // Use qrserver.com — returns PNG directly, no JS library / CDN needed
-      const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=4&ecc=M&data=${encodeURIComponent(url)}`;
+    function drawPicker() {
+        const box = document.getElementById('pick');
+        const count = document.getElementById('pickCount');
+        if (!CHARGERS.length) {
+            box.innerHTML = '<div style="padding:14px;font-size:13px;color:var(--text-muted,#8A8AB0);">'
+                + 'No chargers in this tenant. Switch the tenant in the sidebar, or add an id by hand below.</div>';
+            count.textContent = '0 chargers';
+            return;
+        }
+        box.innerHTML = CHARGERS.map(c => {
+            const id = c.charge_point_id;
+            const nm = c.name ? String(c.name) : '';
+            const pub = c.roaming_published ? 'published' : 'hidden';
+            return '<label><input type="checkbox" class="pickbox" value="' + esc(id) + '"'
+                 + ' data-pub="' + (c.roaming_published ? '1' : '0') + '">'
+                 + '<span class="cid">' + esc(id) + '</span>'
+                 + (nm ? '<span style="color:var(--text-muted,#8A8AB0);">' + esc(nm) + '</span>' : '')
+                 + '<span class="meta">' + esc(c.tenant || '') + ' &middot; ' + pub + ' &middot; ' + esc(c.status || '') + '</span>'
+                 + '</label>';
+        }).join('');
+        count.textContent = CHARGERS.length + ' charger' + (CHARGERS.length === 1 ? '' : 's');
+    }
 
-      const card = document.createElement('div');
-      card.className = 'sticker';
-      card.innerHTML = `
-        <div class="brand">⚡ PlagSini</div>
-        <div class="tagline">Scan · Pay · Charge</div>
-        <img class="qr" src="${qrSrc}" alt="QR for ${id}" />
-        <div class="charger-id">${id}</div>
-        <div class="conn">Connector ${conn}</div>
-        <div class="scan-msg">Scan to start charging</div>
-        <div class="url">${url}</div>
-      `;
-      grid.appendChild(card);
-    });
-  }
+    function esc(s) {
+        return String(s === null || s === undefined ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 
-  // Render demo on load
-  document.getElementById('chargerList').value =
-    '0748911403000065\n0748911403000484\nDC3001\n0748911403000426';
-  render();
+    function pickAll(on) {
+        document.querySelectorAll('.pickbox').forEach(b => { b.checked = on; });
+    }
+    function pickPublished() {
+        document.querySelectorAll('.pickbox').forEach(b => {
+            b.checked = b.dataset.pub === '1';
+        });
+    }
+
+    function render() {
+        const base = document.getElementById('baseUrl').value.trim().replace(/\/$/, '');
+        const defConn = parseInt(document.getElementById('connector').value, 10) || 1;
+
+        const picked = Array.from(document.querySelectorAll('.pickbox'))
+            .filter(b => b.checked).map(b => [b.value, defConn]);
+
+        const manual = (document.getElementById('manual').value || '')
+            .split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+            .map(l => {
+                const [id, c] = l.split(',').map(x => x.trim());
+                return [id, parseInt(c, 10) || defConn];
+            });
+
+        const all = picked.concat(manual);
+        const grid = document.getElementById('grid');
+        const empty = document.getElementById('empty');
+        grid.innerHTML = '';
+        empty.textContent = all.length ? '' : 'Nothing selected. Tick a charger above, then generate.';
+
+        const byId = {};
+        CHARGERS.forEach(c => { byId[c.charge_point_id] = c; });
+
+        all.forEach(([id, conn]) => {
+            const url = `${base}?charger=${encodeURIComponent(id)}&connector=${conn}`;
+            const qr = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=4&ecc=M&data='
+                     + encodeURIComponent(url);
+            const nm = byId[id] && byId[id].name ? byId[id].name : '';
+            const card = document.createElement('div');
+            card.className = 'sticker';
+            card.innerHTML =
+                '<div class="brand">PlagSini</div>'
+              + '<div class="tagline">SCAN &middot; PAY &middot; CHARGE</div>'
+              + '<img class="qr" src="' + qr + '" alt="QR for ' + esc(id) + '">'
+              + '<div class="cid">' + esc(id) + '</div>'
+              + (nm ? '<div class="nm">' + esc(nm) + '</div>' : '')
+              + '<div class="conn">Connector ' + conn + '</div>'
+              + '<div class="url">' + esc(url) + '</div>';
+            grid.appendChild(card);
+        });
+    }
+
+    window.addEventListener('tenantChange', loadChargers);
+    loadChargers();
+
+    const ham = document.getElementById('hamburger');
+    if (ham) {
+        ham.addEventListener('click', () => {
+            document.getElementById('sidebar').classList.toggle('open');
+            const ov = document.getElementById('sidebarOverlay');
+            if (ov) ov.classList.toggle('show');
+        });
+    }
 </script>
 </body>
 </html>
