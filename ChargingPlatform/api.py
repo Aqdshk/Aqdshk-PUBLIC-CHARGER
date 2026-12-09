@@ -2788,10 +2788,25 @@ async def topup_page():
 
 
 @app.get("/admin/qr-generator")
+async def qr_generator_page_legacy():
+    """The address this page used to live at, kept as a redirect.
+
+    It sat under /admin while it was a standalone tool with its own
+    styling. It is a page of the dashboard now, reached from the sidebar
+    like every other one, so it answers at /qr-generator. Printed notes,
+    bookmarks and the handover document still carry the old path, and a
+    404 for them would be a poor trade for a tidier route table.
+    """
+    return RedirectResponse(url="/qr-generator", status_code=301)
+
+
+@app.get("/qr-generator")
 async def qr_generator_page():
-    """Admin tool — generate printable QR stickers for chargers.
-    Each QR encodes /pay?charger=<id>&connector=<n>. Open in browser, type
-    charger IDs (one per line), then File → Print."""
+    """Generate printable QR stickers for the chargers in a tenant.
+
+    Each QR encodes /pay?charger=<id>&connector=<n>. The charger list is
+    read from /api/chargers scoped to the tenant chosen in the sidebar.
+    """
     try:
         file_path = _BASE_DIR / "templates" / "qr_generator.html"
         if not file_path.exists():
