@@ -33,7 +33,7 @@ from ocpp.routing import on
 from ocpp.v16 import ChargePoint as cp, call, call_result
 from ocpp.v16.enums import AuthorizationStatus, RegistrationStatus
 
-from database import SessionLocal, Charger, ChargingSchedule, ChargingSession, MeterValue, Fault, User, PaymentTransaction
+from database import SessionLocal, Charger, ChargingSchedule, ChargingSession, MeterValue, Fault, User, PaymentTransaction, tenant_is_assigned
 from connectivity import record_event as record_connectivity_event, remote_ip_of
 import ocpp_trace
 import idle_billing
@@ -669,6 +669,23 @@ class ChargePoint(cp):
         """
         logger.info(f"Authorize received from {self.id}: id_tag={id_tag}")
         try:
+            # A charger nobody has assigned to a fleet cannot bill anyone, so
+            # it does not charge. This sits above every accept below, the
+            # blanket ones included: the point is that an uncommissioned
+            # charger gives energy away to no invoice, and a shortcut that
+            # accepts APP_USER before this check would do exactly that.
+            #
+            # Only a brand-new charger is in this state. Every charger in the
+            # field has a tenant, so nothing already installed is affected.
+            charger = self.db.query(Charger).filter(
+                Charger.charge_point_id == self.id).first()
+            if charger is not None and not tenant_is_assigned(charger):
+                logger.warning(
+                    "Authorize REJECTED for %s: charger has no tenant assigned. "
+                    "Assign one in the dashboard before it can charge.", self.id)
+                return call_result.Authorize(
+                    id_tag_info={"status": AuthorizationStatus.blocked})
+
             # Known app-initiated id_tags (RemoteStart flow) — always accept
             if id_tag in ("APP_USER", "DASHBOARD_USER", "LOCAL_CHARGING", ""):
                 return call_result.Authorize(id_tag_info={"status": AuthorizationStatus.accepted})

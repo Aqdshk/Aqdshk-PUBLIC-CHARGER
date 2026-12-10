@@ -35,7 +35,7 @@ from ocpp.v201 import call, call_result
 from ocpp.v201.enums import AuthorizationStatusEnumType, RegistrationStatusEnumType
 
 import idle_billing
-from database import Charger, ChargingSession, Fault, MeterValue, SessionLocal
+from database import Charger, ChargingSession, Fault, MeterValue, SessionLocal, tenant_is_assigned
 from connectivity import record_event as record_connectivity_event
 
 logger = logging.getLogger(__name__)
@@ -346,6 +346,16 @@ class ChargePoint201(cp201):
         """
         token = (id_token or {}).get("id_token") or (id_token or {}).get("idToken") or ""
         logger.info(f"[v201] Authorize from {self.id}: token={token!r}")
+
+        # Same rule as the 1.6 handler: a charger with no tenant bills nobody,
+        # so it does not charge, whatever token is presented.
+        charger = self.db.query(Charger).filter(
+            Charger.charge_point_id == self.id).first()
+        if charger is not None and not tenant_is_assigned(charger):
+            logger.warning(
+                "[v201] Authorize REJECTED for %s: no tenant assigned", self.id)
+            return call_result.Authorize(
+                id_token_info={"status": AuthorizationStatusEnumType.blocked})
 
         known = ("APP_USER", "DASHBOARD_USER", "LOCAL_CHARGING", "")
         status = (

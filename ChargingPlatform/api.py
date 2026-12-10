@@ -43,6 +43,7 @@ from database import (
     Pricing, StaffSession, SupportStaff, SupportTicket, SystemSetting, Tenant, TicketMessage,
     User, Vehicle, Wallet, WalletTransaction,
     SessionLocal, get_db, init_db, get_hold_amount_rm,
+    UNASSIGNED_TENANT, tenant_is_assigned,
 )
 from email_service import generate_otp, send_otp_email, send_ticket_confirmation, send_ticket_update, send_ticket_reminder, send_ticket_notification_to_staff, send_charging_receipt
 from ocpp_server import (
@@ -4480,6 +4481,19 @@ async def start_charging(request: StartChargingRequest, db: Session = Depends(ge
                 message=f"Charger {request.charger_id} not found"
             )
         
+        # A charger with no tenant has no invoice to bill, so it does not
+        # start. Checked before the connector and online checks because this
+        # one is about money rather than hardware: it should read the same
+        # whether or not the gun happens to be plugged in.
+        if not tenant_is_assigned(charger):
+            logger.warning(
+                "Start refused for %s: no tenant assigned", request.charger_id)
+            return ChargingResponse(
+                success=False,
+                message="This charger is not commissioned yet. "
+                        "Assign it to a fleet operator before charging.",
+            )
+
         # Validate connector_id
         max_connectors = charger.number_of_connectors if hasattr(charger, 'number_of_connectors') and charger.number_of_connectors else 1
         if request.connector_id < 1 or request.connector_id > max_connectors:
@@ -9024,6 +9038,18 @@ async def quick_pay(
     charger = db.query(Charger).filter(Charger.charge_point_id == req.charger_id).first()
     if not charger:
         raise HTTPException(status_code=404, detail=f"Charger {req.charger_id} not found")
+    # Refuse before taking money, not after. A sticker can be scanned the
+    # moment it is glued on, which is often before anyone has assigned the
+    # charger to a fleet. Taking a payment for a charger with no tenant
+    # means a refund and a driver standing at a charger that will not start.
+    if not tenant_is_assigned(charger):
+        logger.warning(
+            "quick_pay refused for %s from %s: no tenant assigned",
+            req.charger_id, client_ip)
+        raise HTTPException(
+            status_code=409,
+            detail="This charger is not in service yet. Please use another charger.",
+        )
     # Operator-initiated maintenance overrides everything else (DB-level, survives offline)
     if charger.maintenance_mode:
         reason = (charger.maintenance_reason or "Under maintenance").strip()

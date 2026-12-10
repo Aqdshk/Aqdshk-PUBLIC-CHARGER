@@ -57,6 +57,14 @@ class OcpiTestBase(unittest.TestCase):
                 idle_fee_per_min=0.40,
                 idle_grace_minutes=15,
                 status="available",
+                # A charger is only published to a partner if its tenant is
+                # one of OCPI_PUBLISHABLE_TENANTS, which defaults to
+                # czero-tng. This used to be satisfied by accident, because
+                # the column default was czero-tng too; now that a new
+                # charger starts unassigned, the fixture has to say what it
+                # means. An unassigned charger not reaching a partner is the
+                # intended behaviour, not a gap in the fixture.
+                tenant="czero-tng",
                 # Publication is opt-out by staleness, and a fixture charger
                 # has never sent a heartbeat.
                 is_public=True,

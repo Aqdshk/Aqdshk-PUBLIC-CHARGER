@@ -303,6 +303,25 @@ class OTPVerification(Base):
 
 # ==================== CHARGER & SESSIONS ====================
 
+# The tenant a charger has before anyone has decided which fleet it belongs
+# to. A sentinel string rather than NULL: the column is nullable=False and
+# roughly thirty places read `charger.tenant` expecting a string, so NULL
+# would turn one billing bug into a scatter of AttributeErrors. It matches
+# no row in the tenants table, so a per-tenant report or invoice cannot pick
+# it up by accident, which is the whole point.
+UNASSIGNED_TENANT = "unassigned"
+
+
+def tenant_is_assigned(charger) -> bool:
+    """True when somebody has decided which fleet this charger bills to.
+
+    Read this rather than comparing to the sentinel at a call site, so the
+    sentinel's spelling stays in one place.
+    """
+    tenant = getattr(charger, "tenant", None)
+    return bool(tenant) and tenant != UNASSIGNED_TENANT
+
+
 class Charger(Base):
     __tablename__ = "chargers"
     
@@ -435,7 +454,18 @@ class Charger(Base):
     # Drives the admin dashboard's global tenant filter + per-tenant reporting.
     # Seed values: "czero-tng" (walk-up + TNG), "perodua" (Perodua public network).
     # Not FK'd — free-form string so new tenants can be added by seeding.
-    tenant = Column(String(50), nullable=False, default="czero-tng", server_default="czero-tng", index=True)
+    #
+    # The default is UNASSIGNED_TENANT, deliberately not a real fleet. It used
+    # to be "czero-tng", which is Touch 'n Go's: a charger that connected
+    # before anyone configured it put its energy on a roaming partner's
+    # invoice, silently. One charger a week was a nuisance someone caught; at
+    # fifty a week during a Perodua rollout it is a billing dispute with a
+    # partner. An unassigned charger refuses to charge instead — see
+    # tenant_is_assigned, and its three call sites in on_authorize (both OCPP
+    # versions), start_charging and quick_pay.
+    tenant = Column(String(50), nullable=False,
+                    default=UNASSIGNED_TENANT, server_default=UNASSIGNED_TENANT,
+                    index=True)
 
     # Relationships
     sessions = relationship("ChargingSession", back_populates="charger")
@@ -1428,6 +1458,25 @@ def _new_charger_starts_hidden(mapper, connection, target):
     """
     if target.is_public is None:
         target.is_public = False
+
+
+@event.listens_for(Charger, "before_insert")
+def _new_charger_has_no_tenant(mapper, connection, target):
+    """A charger nobody has assigned bills to nobody.
+
+    The column default covers the common case, where a caller passes no
+    tenant at all. It does not cover a caller that passes None or "",
+    because an explicit value suppresses the default and then the insert
+    fails on nullable=False instead. edge_sync and both OCPP stacks build a
+    Charger from whatever a device sent, so an empty string is a realistic
+    input rather than a hypothetical one.
+
+    Normalising here rather than at the five creation sites follows the same
+    reasoning as _new_charger_starts_hidden: a sixth site will be added and
+    this still holds.
+    """
+    tenant = (target.tenant or "").strip()
+    target.tenant = tenant or UNASSIGNED_TENANT
 
 
 @event.listens_for(Charger, "before_update")
