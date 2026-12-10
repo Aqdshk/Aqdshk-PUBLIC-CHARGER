@@ -335,10 +335,18 @@ The platform was built for a handful of chargers and currently has
 several hundred rows, most of them historical. Growing the fleet will
 break these, in roughly this order of urgency:
 
-1. **A new charger defaults into the `czero-tng` tenant**, which is Touch
-   'n Go's, with a RM 0.10 tariff. One charger left unconfigured for a
-   week puts a week of energy on the wrong invoice. A new charger should
-   arrive in no tenant and refuse to charge until someone assigns one.
+1. ~~**A new charger defaults into the `czero-tng` tenant.**~~ **Fixed and
+   deployed 10 December 2026.** A new charger now arrives in
+   `UNASSIGNED_TENANT` ("unassigned") and refuses to charge: Authorize is
+   answered Blocked on both OCPP versions, and `start_charging` and
+   `quick_pay` refuse before taking money. Read `tenant_is_assigned` in
+   `database.py` rather than comparing to the string. No existing row was
+   touched; all 493 chargers carry a real tenant.
+
+   One gap left on purpose: the sidebar tenant picker lists the `tenants`
+   table, so an unassigned charger is only visible in the "all" view. If
+   someone is filtered to a fleet, a charger they just installed will
+   appear to be missing.
 2. **OCPP authentication is off** (`OCPP_REQUIRE_AUTH=0`). Any device
    that knows a charge point id can connect. The code already logs what
    each charger would present; commission new chargers with their own
