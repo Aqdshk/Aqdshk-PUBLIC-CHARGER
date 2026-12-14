@@ -705,6 +705,12 @@ class ChargerStatus(BaseModel):
     # the model does not name: the handler returned this field and the
     # browser never received it, so every card read it as hidden.
     roaming_published: Optional[bool] = None
+    # Whether energy from this charger is real revenue. False marks a
+    # partner's simulator or a bench rig, which is left out of every
+    # report. Declared here for the same reason as the field above: the
+    # route carries response_model, and a key the model does not name
+    # never reaches the browser.
+    billable: Optional[bool] = None
     # How the charger authenticated on its last handshake, and whether it
     # would survive enforcement being switched on.
     auth_method: Optional[str] = None
@@ -806,6 +812,16 @@ class ChargingSessionResponse(BaseModel):
     unplugged_at: Optional[datetime] = None
     idle_minutes: Optional[int] = None
     idle_fee_amount: Optional[float] = None
+    # Where the charge came from, in words: the roaming partner that sent
+    # it, or the fleet whose charger it ran on. Six sessions reached a
+    # Touch 'n Go invoice in November and the only way to tell which were
+    # real was to open each one, so the list says it now.
+    source_label: Optional[str] = None
+    # Whether a human has kept this session out of a roaming settlement,
+    # and why. Both declared here because the route carries a
+    # response_model, which silently drops any key the model does not name.
+    settlement_excluded: Optional[bool] = None
+    settlement_exclusion_note: Optional[str] = None
 
     @field_serializer("start_time", "stop_time", "unplugged_at")
     def _ser_session_dt(self, v: Optional[datetime], _info) -> Optional[str]:
@@ -1265,6 +1281,7 @@ async def get_chargers(
             # charger with a recent heartbeat and no flag was labelled
             # "Published (auto)" while being withheld.
             "roaming_published": _ocpi_publishes(charger),
+            "billable": charger.billable,
             "auth_method": charger.auth_method,
             "auth_ok": charger.auth_ok,
             "price_per_kwh": price_per_kwh,
@@ -1870,6 +1887,115 @@ async def set_charger_ocpi_publication(
     return {"success": True, "charge_point_id": charge_point_id, "is_public": value, "mode": mode}
 
 
+@app.patch("/api/admin/chargers/{charge_point_id}/billable")
+async def set_charger_billable(
+    charge_point_id: str,
+    request: Request,
+    admin_ctx: dict = Depends(require_admin_or_staff_admin),
+    db: Session = Depends(get_db),
+):
+    """Mark whether energy from this charger is real revenue.
+
+    Body: { "billable": true | false }
+      true  → normal. Counts in reports and partner settlements.
+      false → a device that is not ours to bill for: a partner's own
+              simulator, a bench rig, a demo unit. Left out of every
+              report, internal included.
+
+    Separate from /publish on purpose. Publication decides whether a
+    partner can see the charger; this decides whether we may invoice for
+    it. VOLTALITYTEST1 is published right now, at Voltality's request, and
+    must still never be billed.
+    """
+    charger = db.query(Charger).filter(
+        Charger.charge_point_id == charge_point_id).first()
+    if not charger:
+        raise HTTPException(status_code=404, detail="Charger not found")
+
+    body = await request.json()
+    if "billable" not in body or not isinstance(body["billable"], bool):
+        raise HTTPException(status_code=400,
+                            detail="billable is required and must be true or false")
+
+    charger.billable = body["billable"]
+    db.commit()
+    logger.info("Charger %s marked %s", charge_point_id,
+                "billable" if charger.billable else "NOT billable")
+    return {
+        "success": True,
+        "charge_point_id": charge_point_id,
+        "billable": charger.billable,
+        "mode": "billable" if charger.billable else "not billable (test device)",
+    }
+
+
+@app.patch("/api/admin/sessions/{transaction_id}/settlement-exclusion")
+async def set_session_settlement_exclusion(
+    transaction_id: int,
+    request: Request,
+    admin_ctx: dict = Depends(require_admin_or_staff_admin),
+    db: Session = Depends(get_db),
+):
+    """Keep one session out of a roaming partner's invoice, with a reason.
+
+    Body: { "excluded": true | false, "note": "..." }
+
+    For a real charge, on real hardware, through a real partner, that both
+    sides agree was a test. The energy did leave the charger, so the
+    fleet's own internal report still counts it; only the settlement drops
+    it.
+
+    A note is required when excluding. An exclusion nobody can explain six
+    months later looks the same as an invoice being quietly trimmed, and
+    this is the record that has to survive that question.
+    """
+    sess = db.query(ChargingSession).filter(
+        ChargingSession.transaction_id == transaction_id).first()
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    body = await request.json()
+    if "excluded" not in body or not isinstance(body["excluded"], bool):
+        raise HTTPException(status_code=400,
+                            detail="excluded is required and must be true or false")
+    excluded = body["excluded"]
+    note = (body.get("note") or "").strip()
+    if excluded and not note:
+        raise HTTPException(status_code=400,
+                            detail="A reason is required when excluding a session")
+
+    sess.settlement_excluded = excluded
+    if excluded:
+        sess.settlement_exclusion_note = note[:255]
+        # MYT, like every other clock on the session row.
+        sess.settlement_excluded_at = datetime.now(MYT).replace(tzinfo=None)
+        # require_admin_or_staff_admin returns an id, not a name, and the two
+        # id spaces are different: record which kind, or "user 3" is
+        # ambiguous between a JWT admin and a staff account.
+        sess.settlement_excluded_by = "%s:%s" % (
+            admin_ctx.get("mode", "admin"),
+            admin_ctx.get("user_id") or admin_ctx.get("staff_id") or "?",
+        )
+    else:
+        # Keep nothing stale behind: a session put back into the settlement
+        # carrying last month's reason reads as still excluded.
+        sess.settlement_exclusion_note = None
+        sess.settlement_excluded_at = None
+        sess.settlement_excluded_by = None
+    db.commit()
+
+    logger.info("Session %s %s settlement%s", transaction_id,
+                "EXCLUDED from" if excluded else "restored to",
+                (": " + note) if excluded else "")
+    return {
+        "success": True,
+        "transaction_id": transaction_id,
+        "settlement_excluded": excluded,
+        "note": sess.settlement_exclusion_note,
+        "by": sess.settlement_excluded_by,
+    }
+
+
 @app.patch("/api/admin/chargers/{charge_point_id}/pricing")
 @app.patch("/api/admin/chargers/{charge_point_id}/idle-fee")  # legacy path, same handler
 async def update_charger_idle_fee(
@@ -2166,14 +2292,33 @@ async def get_sessions(
             return []
     
     sessions = query.order_by(desc(ChargingSession.start_time)).limit(limit).all()
-    
+
+    # One lookup for the whole page rather than one per row. Two partners
+    # exist and both are called "Voltality", so the party id has to be in
+    # the label or production and test read identically.
+    partners = {
+        p.id: "%s (%s/%s)" % (p.business_name or p.party_id,
+                              p.country_code, p.party_id)
+        for p in db.query(OcpiPartner).all()
+    }
+
     # Add charge_point_id to each session
     result = []
     for session in sessions:
         charger = db.query(Charger).filter(Charger.id == session.charger_id).first()
+        # The frozen tenant, not the charger's current one: moving a charger
+        # between fleets must not rewrite what an old session says.
+        if session.ocpi_partner_id:
+            source = "via " + partners.get(session.ocpi_partner_id,
+                                           "partner #%s" % session.ocpi_partner_id)
+        else:
+            source = (session.tenant_at_start
+                      or (charger.tenant if charger else None)
+                      or "unknown")
         session_dict = {
             **session.__dict__,
-            "charge_point_id": charger.charge_point_id if charger else "Unknown"
+            "charge_point_id": charger.charge_point_id if charger else "Unknown",
+            "source_label": source,
         }
         result.append(ChargingSessionResponse(**session_dict))
     
@@ -7326,6 +7471,13 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
         db.query(ChargingSession, Charger)
         .join(Charger, Charger.id == ChargingSession.charger_id)
     )
+
+    # A device that is not ours to bill for is not revenue in any report,
+    # internal or outbound. VOLTALITYTEST1 is a simulator on the partner's
+    # own Macbook: no electricity moved through anything of ours, so showing
+    # its sessions as income would be wrong even on our own page.
+    q = q.filter(Charger.billable.is_(True))
+
     bill_to = None
     scope_label, scope_value = "Tenant", "All tenants"
     discount_pct = None
@@ -7343,6 +7495,10 @@ def _export_rows(db: Session, start_dt, end_dt, tenant=None, party_id=None,
                                 detail="No roaming partner '%s'" % party_id)
         q = q.filter(ChargingSession.ocpi_partner_id == partner.id)
         q = q.filter(_cdr_settled_sql())
+        # Sessions a human has taken out of the settlement, with a reason.
+        # Settlement only: the fleet's own report below still counts them,
+        # because the energy did leave the charger.
+        q = q.filter(ChargingSession.settlement_excluded.is_(False))
         bill_to = partner.business_name or "%s / %s" % (partner.country_code,
                                                         partner.party_id)
         # The address goes under the name, as it prints on the invoice.

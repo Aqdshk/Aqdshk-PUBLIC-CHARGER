@@ -439,6 +439,39 @@
             }
         }
 
+        // Take one session out of a roaming settlement.
+        //
+        // Only offered on a partner report, because that is the only place
+        // the flag changes anything: the fleet's own report still counts
+        // the session, since the energy really did leave the charger.
+        //
+        // The reason is required by the API, not just asked for here. An
+        // exclusion nobody can explain six months later looks the same as
+        // an invoice being quietly trimmed, and this is the record that
+        // has to survive that question.
+        async function excludeSession(ev, txnId) {
+            ev.preventDefault();
+            const note = prompt(
+                `Keep session #${txnId} out of this settlement?\n\n` +
+                `It stays in the fleet's own internal report. Only the\n` +
+                `partner invoice drops it.\n\n` +
+                `Reason (required, stored with your name and the time):`,
+                'Go-live testing, agreed with partner');
+            if (note === null) return;
+            if (!note.trim()) { alert('A reason is required.'); return; }
+            try {
+                const res = await fetch(
+                    `${API_BASE}/admin/sessions/${encodeURIComponent(txnId)}/settlement-exclusion`, {
+                    method: 'PATCH',
+                    headers: Object.assign({'Content-Type':'application/json'}, authHeaders()),
+                    body: JSON.stringify({ excluded: true, note: note.trim() }),
+                });
+                const r = await res.json();
+                if (!res.ok) throw new Error(r.detail || 'Failed');
+                await loadReport();
+            } catch (e) { alert(`❌ ${e.message}`); }
+        }
+
         async function loadReport() {
             document.getElementById('reportDate').textContent = new Date().toLocaleDateString('en-MY');
             const sd=document.getElementById('startDate').value, ed=document.getElementById('endDate').value;
@@ -554,7 +587,7 @@
                 const sb = document.getElementById('sessionDetails');
                 if (!rows.length) { sb.innerHTML = '<tr><td colspan="9" class="empty-state">No settled sessions for this partner</td></tr>'; }
                 else {
-                    let h = rows.map(r=>{const st=r.start_time?new Date(r.start_time).toLocaleString('en-MY',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'-'; const idl=r.idle_cost?r.idle_cost.toFixed(2):'-'; return `<tr><td>#${r.session_id}</td><td class="text-blue" title="${r.location||''}">${r.charger}</td><td>${st}</td><td>—</td><td class="text-right">${(r.energy_kwh||0).toFixed(1)}</td><td class="text-right">${(r.energy_cost||0).toFixed(2)}</td><td class="text-right text-orange" title="${r.idle_minutes||0} min">${idl}</td><td class="text-right text-green">${(r.total||0).toFixed(2)}</td><td class="text-green">${(r.status||'').substring(0,4).toUpperCase()}</td></tr>`;}).join('');
+                    let h = rows.map(r=>{const st=r.start_time?new Date(r.start_time).toLocaleString('en-MY',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'-'; const idl=r.idle_cost?r.idle_cost.toFixed(2):'-'; return `<tr><td>#${r.session_id}</td><td class="text-blue" title="${r.location||''}">${r.charger}</td><td>${st}</td><td>—</td><td class="text-right">${(r.energy_kwh||0).toFixed(1)}</td><td class="text-right">${(r.energy_cost||0).toFixed(2)}</td><td class="text-right text-orange" title="${r.idle_minutes||0} min">${idl}</td><td class="text-right text-green">${(r.total||0).toFixed(2)}</td><td class="text-green">${(r.status||'').substring(0,4).toUpperCase()}${scopeKind()==='partner' ? ` <a href="#" onclick="excludeSession(event,'${r.session_id}')" title="Keep this session out of the settlement. It stays in the fleet's own report." style="color:#d97706;text-decoration:none;margin-left:6px;">\u2716</a>` : ''}</td></tr>`;}).join('');
                     h += `<tr class="total-row"><td colspan="5"><strong>TOTAL</strong></td><td class="text-right"><strong>${(t.energy_cost||0).toFixed(2)}</strong></td><td class="text-right"><strong>${(t.idle_cost||0).toFixed(2)}</strong></td><td class="text-right"><strong>${(t.total||0).toFixed(2)}</strong></td><td></td></tr>`;
                     sb.innerHTML = h;
                 }

@@ -467,6 +467,22 @@ class Charger(Base):
                     default=UNASSIGNED_TENANT, server_default=UNASSIGNED_TENANT,
                     index=True)
 
+    # Whether energy from this charger is real revenue at all.
+    #
+    # False marks a device that is not ours to bill for: a partner's own
+    # simulator, a bench rig, a demo unit. VOLTALITYTEST1 is the case this
+    # exists for. It is Voltality's simulator running on a Macbook, so a
+    # charge on it moved no electricity through any charger of ours, and six
+    # of its sessions reached a Touch 'n Go settlement in November.
+    #
+    # Deliberately NOT the same thing as is_public. Roaming visibility says
+    # whether a partner may see the charger, and VOLTALITYTEST1 is visible
+    # again right now because Voltality asked for it back for UAT. Visible
+    # and billable are different questions, and tying them together would
+    # mean every UAT request silently reopened the billing hole.
+    billable = Column(Boolean, nullable=False, default=True,
+                      server_default=text("1"), index=True)
+
     # Relationships
     sessions = relationship("ChargingSession", back_populates="charger")
     meter_values = relationship("MeterValue", back_populates="charger")
@@ -718,6 +734,30 @@ class ChargingSession(Base):
     idle_fee_enabled_at_start   = Column(Boolean, nullable=True)
     idle_fee_per_min_at_start   = Column(Numeric(6, 2), nullable=True)
     idle_grace_minutes_at_start = Column(Integer, nullable=True)
+
+    # Kept out of a roaming settlement by a human, with the reason recorded.
+    #
+    # The charger-level `billable` flag handles a device that is never ours
+    # to bill for. This handles the other case: a real charge, on real
+    # hardware, through a real partner, that both sides nonetheless agree
+    # was a test. Three of November's six Voltality sessions were go-live
+    # testing on DC3001 on 25 November, indistinguishable in the data from a
+    # paying customer because they went through the production party.
+    #
+    # Settlement only. A session excluded here still appears in the fleet's
+    # own internal report, because the energy did leave our charger and
+    # hiding it would make the internal numbers lie. What it must not do is
+    # reach another company's invoice.
+    #
+    # The note is not optional in practice: an exclusion nobody can explain
+    # six months later is indistinguishable from an invoice being quietly
+    # trimmed, which is exactly the accusation this has to survive.
+    settlement_excluded = Column(Boolean, nullable=False, default=False,
+                                 server_default=text("0"), index=True)
+    settlement_exclusion_note = Column(String(255), nullable=True)
+    settlement_excluded_at = Column(DateTime, nullable=True)
+    settlement_excluded_by = Column(String(255), nullable=True)
+
     # When anything about this session last changed, in Malaysia wall time like
     # every other clock on this row. A roaming partner filters on it to decide
     # what to re-read, so it has to be a real stored value and not something

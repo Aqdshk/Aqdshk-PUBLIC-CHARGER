@@ -370,6 +370,25 @@
             return `<div style="font-size:10px;margin-top:3px;color:#ffc400;">idle ${mins} min${money}</div>`;
         }
 
+        // Where the charge came from, and whether it has been kept out of a
+        // settlement. November's Touch 'n Go invoice drew six sessions and
+        // only one was a real customer charge; the rest were go-live tests
+        // through the same production party, indistinguishable unless you
+        // opened each row. This is that distinction, on the row.
+        function _sourceNote(s) {
+            let out = '';
+            if (s.source_label) {
+                const viaPartner = s.source_label.startsWith('via ');
+                const col = viaPartner ? '#58a6ff' : 'var(--text-muted, #8b949e)';
+                out += `<div style="font-size:10px;margin-top:3px;color:${col};">${s.source_label}</div>`;
+            }
+            if (s.settlement_excluded) {
+                const why = (s.settlement_exclusion_note || '').replace(/"/g, '&quot;');
+                out += `<div title="${why}" style="font-size:10px;margin-top:3px;color:#d97706;cursor:help;">\u2716 not in settlement</div>`;
+            }
+            return out;
+        }
+
         function _stopReasonNote(s) {
             const r = s.stop_reason;
             const who = _INITIATOR_TEXT[s.stop_initiator];
@@ -457,6 +476,7 @@
                     <td class="cp">${s.id_tag || '—'}</td>
                     <td>
                         <span class="ss-pill ${_displayStatus(s).cls}" title="${_displayStatus(s).hint}">${_displayStatus(s).label}</span>
+                        ${_sourceNote(s)}
                         ${_idleNote(s)}
                         ${_stopReasonNote(s)}
                     </td>

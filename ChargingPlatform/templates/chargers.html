@@ -862,6 +862,7 @@
                                             <button onclick="openConnLog('${cpEsc}')" title="SIM or WiFi, and every connect / disconnect">📶 Connectivity log</button>
                                             <div class="menu-sep"></div>
                                             <button onclick="setPublish('${cpEsc}')" title="Control whether roaming partners (OCPI) see this charger">🌐 Roaming visibility</button>
+                                            <button onclick="setBillable('${cpEsc}')" title="Whether energy from this charger counts as revenue. Turn off for a partner's simulator or a bench rig">💰 Billing</button>
                                             <button onclick="forceReconnect('${cpEsc}')" title="Drop the stale server-side socket so the charger reopens a fresh connection">🔄 Force reconnect</button>
                                             <button onclick="disableCharger('${cpEsc}')">🔇 Disable temporarily</button>
                                             <div class="menu-sep"></div>
@@ -877,6 +878,7 @@
                                 <div class="info-item"><span class="info-label">Firmware</span><span class="info-value">${charger.firmware_version||'N/A'}</span></div>
                                 <div class="info-item"><span class="info-label">OCPP</span><span class="info-value">${charger.ocpp_version ? charger.ocpp_version + (charger.ocpp_version === '2.0.1' ? ' (JSON)' : 'J') : '—'}</span></div>
                                 <div class="info-item"><span class="info-label">Roaming (OCPI)</span><span class="info-value" title="${roam.hint}">${roam.label}</span></div>
+                                ${charger.billable === false ? `<div class="info-item"><span class="info-label">Billing</span><span class="info-value" style="color:#d97706;font-weight:600;" title="A test device. Its energy is left out of every report and every partner settlement.">✖ Not billable</span></div>` : ''}
                                 <div class="info-item"><span class="info-label">Auth</span><span class="info-value" title="${auth.hint}">${auth.label}</span></div>
                                 <div class="info-item"><span class="info-label">Connectivity</span><span class="info-value conn-link" style="${conn.warn ? 'color:#d97706;font-weight:600;' : ''}" title="${conn.hint}" onclick="openConnLog('${cpEsc}')">${conn.label}</span></div>
                             </div>
@@ -1457,6 +1459,43 @@
                 const r = await res.json();
                 if (!res.ok) throw new Error(r.detail || 'Failed');
                 showToast('🌐 Roaming visibility updated', `<b>${cpId}</b><br>${r.mode}`, 'online', 6000);
+                loadChargerStatus();
+            } catch (e) { alert(`❌ ${e.message}`); }
+        }
+
+        // Separate from roaming visibility on purpose, and the prompt says so.
+        // VOLTALITYTEST1 is published to Voltality right now, because they
+        // asked for it back for UAT, and must still never reach an invoice.
+        // Folding this into the visibility control would mean every future
+        // UAT request quietly reopened the billing hole.
+        async function setBillable(cpId) {
+            const cur = (_allChargers.find(c => c.charge_point_id === cpId) || {}).billable;
+            const now = cur === false ? 'NOT billable (test device)' : 'billable';
+            const ans = prompt(
+                `Billing for ${cpId}\n\n` +
+                `Currently: ${now}\n\n` +
+                `This is separate from roaming visibility. A partner's test\n` +
+                `rig can be visible to them and still never be invoiced.\n\n` +
+                `Type one of:\n` +
+                `  on   — normal. Counts in reports and partner settlements\n` +
+                `  off  — a simulator, bench rig or demo unit. Left out of\n` +
+                `         every report, internal included`,
+                cur === false ? 'off' : 'on');
+            if (ans === null) return;
+            const key = ans.trim().toLowerCase();
+            const map = { on: true, off: false };
+            if (!(key in map)) { alert('Type on or off.'); return; }
+            const token = window.STAFF_AUTH?.token || localStorage.getItem('staffToken');
+            if (!token) { alert('Please log in again.'); return; }
+            try {
+                const res = await fetch(`${API_BASE}/admin/chargers/${encodeURIComponent(cpId)}/billable`, {
+                    method: 'PATCH',
+                    headers: {'Content-Type':'application/json','X-Staff-Token':token},
+                    body: JSON.stringify({ billable: map[key] }),
+                });
+                const r = await res.json();
+                if (!res.ok) throw new Error(r.detail || 'Failed');
+                showToast('💰 Billing updated', `<b>${cpId}</b><br>${r.mode}`, 'online', 6000);
                 loadChargerStatus();
             } catch (e) { alert(`❌ ${e.message}`); }
         }
