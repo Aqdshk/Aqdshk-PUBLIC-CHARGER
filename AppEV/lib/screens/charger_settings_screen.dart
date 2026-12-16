@@ -159,6 +159,68 @@ class _ChargerSettingsScreenState extends State<ChargerSettingsScreen> {
     );
   }
 
+  /// True only when all three lights are on, which is what the master switch
+  /// shows. With two on and one off it reads off, and tapping it turns the
+  /// whole set on: a master switch that reads on while a light is off would
+  /// be lying about the charger.
+  bool get _allLightsOn => _statusLight && _logoLight && _backgroundLight;
+
+  /// Every light at once.
+  ///
+  /// Three separate ChangeConfiguration calls, sent one after another rather
+  /// than at the same time. A charger answers each on its own, and these have
+  /// been seen to drop a request when two arrive together.
+  ///
+  /// Local state moves per key, and only for the keys the charger actually
+  /// accepted. Not every charger carries these keys: DC3001 has none of them
+  /// and rejects all three. A switch must never show a value the charger
+  /// never took, so a rejected light stays where it was.
+  Future<void> _setAllLights(bool val) async {
+    setState(() => _saving = true);
+
+    const keys = <String, String>{
+      'StatusLight': 'Status Light',
+      'LogoLight': 'Logo Light',
+      'BackgroundLight': 'Background Light',
+    };
+
+    final failed = <String>[];
+    for (final entry in keys.entries) {
+      final res = await ApiService.changeChargerConfiguration(
+          widget.chargerId, entry.key, val.toString());
+      if (!mounted) return;
+
+      if (res['success'] == true) {
+        setState(() {
+          switch (entry.key) {
+            case 'StatusLight':
+              _statusLight = val;
+              break;
+            case 'LogoLight':
+              _logoLight = val;
+              break;
+            case 'BackgroundLight':
+              _backgroundLight = val;
+              break;
+          }
+        });
+      } else {
+        failed.add(entry.value);
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _saving = false);
+
+    if (failed.isEmpty) {
+      _showSnack(val ? '✅ All lights on' : '✅ All lights off', AppColors.success);
+    } else if (failed.length == keys.length) {
+      _showSnack('❌ This charger does not support light settings', AppColors.error);
+    } else {
+      _showSnack('⚠️ Could not change: ${failed.join(', ')}', AppColors.warning);
+    }
+  }
+
   Future<void> _toggleAvailability(bool turnOn) async {
     setState(() => _saving = true);
     final type = turnOn ? 'Operative' : 'Inoperative';
@@ -533,6 +595,19 @@ class _ChargerSettingsScreenState extends State<ChargerSettingsScreen> {
                               _saveKey('BackgroundLight', val.toString(),
                                   displayName: 'Background Light');
                             },
+                          ),
+                          _buildDivider(),
+                          _buildSwitchTile(
+                            icon: Icons.flashlight_on_outlined,
+                            iconColor: _allLightsOn
+                                ? AppColors.primaryGreen
+                                : AppColors.textSecondary,
+                            title: 'All Lights',
+                            subtitle: _allLightsOn
+                                ? 'Every light is on'
+                                : 'Turn all three on or off together',
+                            value: _allLightsOn,
+                            onChanged: _setAllLights,
                           ),
                           _buildDivider(),
                           _buildNavTile(
