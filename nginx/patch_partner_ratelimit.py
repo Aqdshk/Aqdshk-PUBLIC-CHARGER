@@ -6,12 +6,26 @@ Why: limit_req_zone keys on $binary_remote_addr, i.e. per IP. A partner backend
 120 r/m throttles that entire tenant. This adds partner_limit (600 r/m,
 burst 100) and routes /api/partner/* to it. Additive only: no existing zone or
 location is modified.
+
+The file is read and written as latin-1 rather than utf-8. The live config
+contains at least one byte that is not valid UTF-8 (a mangled dash in the /app/
+CSP comment), and latin-1 maps every byte 1:1, so those bytes survive the round
+trip untouched instead of crashing the read or being silently rewritten.
+
+Backups are written to /etc/nginx/backups, NOT alongside the config. Anything
+left in sites-enabled is loaded by nginx as another server config, so a backup
+kept there duplicates every limit_req_zone and breaks the next reload.
 """
+import os
+import shutil
 import sys
+import time
 
 PATH = "/etc/nginx/sites-enabled/default"
+BACKUP_DIR = "/etc/nginx/backups"
+ENC = "latin-1"
 
-src = open(PATH).read()
+src = open(PATH, encoding=ENC).read()
 
 if "partner_limit" in src:
     print("ALREADY PATCHED - no change made")
@@ -50,5 +64,9 @@ new_loc = """    # Partner server-to-server API -> ChargingPlatform (8000).
 """
 src = src.replace(loc_anchor, new_loc + loc_anchor, 1)
 
-open(PATH, "w").write(src)
-print("PATCHED OK")
+os.makedirs(BACKUP_DIR, exist_ok=True)
+backup = os.path.join(BACKUP_DIR, "default." + time.strftime("%Y%m%d-%H%M%S"))
+shutil.copy2(PATH, backup)
+
+open(PATH, "w", encoding=ENC).write(src)
+print(f"PATCHED OK (backup: {backup})")
